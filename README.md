@@ -86,6 +86,7 @@ Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, d
 | `DELETE /media/file` | — (`lib-index` ignored) |
 | `GET /media/ffprobe` | — (`lib-index` ignored) |
 | `GET /media/audio` | — (`lib-index` ignored) |
+| `GET /media/music/files` | `jellyfin_music` |
 | `GET /media/tv/titles` | `jellyfin_tv` |
 | `GET /media/movies/titles` | `jellyfin_movies` |
 | `GET /media/tv/files` | `jellyfin_tv` |
@@ -98,12 +99,12 @@ Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, d
 | `GET /media/movies/audio` | `jellyfin_movies` |
 | `GET /media/tv/clip` | `jellyfin_tv` |
 | `GET /media/movies/clip` | `jellyfin_movies` |
+| `PUT /media/music/add` | `jellyfin_music` |
 | `PUT /media/artists/{artist}/organize` | `jellyfin_music` |
 | `PUT /media/artists/{artist}/delist` | `jellyfin_music` |
 | `PUT /media/tv/add` | `jellyfin_tv` |
 | `PUT /media/tv/delist` | `jellyfin_tv` |
 | `PUT /media/movies/add` | `jellyfin_movies` |
-| `PUT /media/movies/subtitles` | `jellyfin_movies` |
 | `PUT /media/movies/delist` | `jellyfin_movies` |
 
 ## Run
@@ -204,6 +205,8 @@ Uploads a file to the **media** directory. The target directory must already exi
 | `lib-index` | — | Ignored for this route. |
 
 The request body is written as the raw file contents. The endpoint returns **201 Created** on success and **409 Conflict** if the target file already exists.
+
+This endpoint is also used to add sidecar files such as movie subtitles and music lyrics to an existing staging directory. After uploading the sidecar, rerun the applicable movie add or artist organize endpoint to hard-link it into the selected library.
 
 ```bash
 curl -X PUT "http://localhost:8090/media/file?path=%2Fmnt%2Fhdd0%2Fmedia%2FBreaking%20Bad%2Fepisode-1.mkv" \
@@ -524,6 +527,85 @@ Timestamp values containing colons require the full `HH:MM:SS` form.
 
 ---
 
+### `GET /media/music/files`
+
+Lists all files recursively under one album in the selected **music** Jellyfin library. This includes audio, artwork, and sidecar lyric files such as `.lrc`.
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `artist` | yes | Exact artist folder name. |
+| `album` | yes | Exact album folder name directly under the artist. |
+| `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
+
+```bash
+curl -G "http://localhost:8090/media/music/files" \
+  --data-urlencode "artist=Metallica" \
+  --data-urlencode "album=Master of Puppets"
+```
+
+Response:
+
+```json
+[
+  "/mnt/hdd0/jellyfin/music/Metallica/Master of Puppets/01 - Battery.flac",
+  "/mnt/hdd0/jellyfin/music/Metallica/Master of Puppets/01 - Battery.lrc"
+]
+```
+
+The artist and album must each be a single folder name; path traversal and nested values are rejected.
+
+---
+
+### `PUT /media/music/add`
+
+Hard-links one staged album into the selected **music** Jellyfin library. By default, every file under `media-path` is discovered and its relative directory layout is preserved.
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `media-path` | yes | File or directory path under the media staging root. |
+| `artist` | yes | Destination artist folder name. |
+| `album` | yes | Destination album folder name. |
+| `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
+
+```bash
+curl -X PUT "http://localhost:8090/media/music/add?media-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets"
+```
+
+An optional request body can provide a `files` map instead of automatic discovery. Source paths are relative to `media-path`; destination paths are relative to the destination album. This can add one `.lrc` file without relinking the rest of the album:
+
+```json
+{
+  "files": {
+    "01 - Battery.lrc": "01 - Battery.lrc"
+  }
+}
+```
+
+```bash
+curl -X PUT "http://localhost:8090/media/music/add?media-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets" \
+  --data-binary '{"files":{"01 - Battery.lrc":"01 - Battery.lrc"}}'
+```
+
+Response:
+
+```json
+{
+  "media_path": "Metallica - Master of Puppets",
+  "artist": "Metallica",
+  "album": "Master of Puppets",
+  "linked": [
+    "/mnt/hdd0/jellyfin/music/Metallica/Master of Puppets/01 - Battery.flac",
+    "/mnt/hdd0/jellyfin/music/Metallica/Master of Puppets/01 - Battery.lrc"
+  ]
+}
+```
+
+---
+
 ### `PUT /media/artists/{artist}/organize`
 
 Scans the media directory for folders matching `<artist> - <album>` and hard-links
@@ -565,6 +647,13 @@ Response:
 ```
 
 If a destination file already exists, it is removed and replaced by the new hard link.
+
+All files are linked without extension filtering. To add external lyrics, upload an `.lrc` file with the same basename as its audio file into the staged album using `PUT /media/file`, then rerun this endpoint:
+
+```text
+01 - Battery.flac
+01 - Battery.lrc
+```
 
 ---
 
@@ -668,6 +757,16 @@ The optional request body can provide an explicit JSON `files` map instead of au
 
 When provided, each source path is relative to `media-path` and each destination path is relative to the movie library folder named by `title`. Paths may not escape those directories. If omitted or empty, video files and supported audio/subtitle tracks are discovered automatically.
 
+When the map is provided, video discovery is skipped and only the mapped files are linked. This allows a subtitle to be added to an existing movie without including a video in the request:
+
+```json
+{
+  "files": {
+    "subtitle.srt": "Inception (2010).en.srt"
+  }
+}
+```
+
 ```bash
 curl -X PUT "http://localhost:8090/media/movies/add?media-path=Inception.2010.mkv&title=Inception%20(2010)"
 ```
@@ -682,37 +781,6 @@ Response:
 ```
 
 Existing destination files are replaced when linking.
-
----
-
-### `PUT /media/movies/subtitles`
-
-Writes a subtitle file into an existing movie folder in the selected **movies** Jellyfin library.
-The request body is the raw subtitle file contents (e.g. **SRT**), not JSON.
-
-**Query parameters:**
-
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `title`   | yes      | Exact movie folder name (same as for `PUT /media/movies/add`, e.g. `Inception (2010)`). |
-| `lang`    | no       | If set (e.g. `en`, `es`), the file is named `{title}.{lang}.srt`. If omitted, the file is `{title}.srt`. |
-| `lib-index` | no   | Which `jellyfin_movies` path to use (default `0`). |
-
-```bash
-curl -X PUT "http://localhost:8090/media/movies/subtitles?title=Inception%20(2010)&lang=en" \
-  --data-binary @subtitle.srt
-```
-
-Response:
-```json
-{
-  "title": "Inception (2010)",
-  "lang": "en",
-  "path": "/mnt/hdd0/jellyfin/movies/Inception (2010)/Inception (2010).en.srt"
-}
-```
-
-**400** if the movie folder does not exist, or if `title` is not a valid single folder name under the library. Files under the **media** directory are not read or modified.
 
 ---
 

@@ -157,6 +157,99 @@ func TestOrganizeArtist_SingleDisc(t *testing.T) {
 	}
 }
 
+func TestOrganizeArtist_LyricsSidecar(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+
+	albumDir := filepath.Join(env.Media, "Metallica - Master of Puppets")
+	createFile(t, albumDir, "01 - Battery.flac", "audio")
+	createFile(t, albumDir, "01 - Battery.lrc", "[00:01.00]Battery")
+
+	if _, err := mgr.OrganizeArtist("Metallica"); err != nil {
+		t.Fatalf("OrganizeArtist: %v", err)
+	}
+
+	src := filepath.Join(albumDir, "01 - Battery.lrc")
+	dst := filepath.Join(env.Music, "Metallica", "Master of Puppets", "01 - Battery.lrc")
+	if !os.SameFile(mustStat(t, src), mustStat(t, dst)) {
+		t.Error("expected .lrc file to be hard linked")
+	}
+}
+
+func TestAddMusicAlbum_LyricsOnly(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+	stagingDir := filepath.Join(env.Media, "Metallica - Master of Puppets")
+	createFile(t, stagingDir, "01 - Battery.lrc", "[00:01.00]Battery")
+
+	linked, err := mgr.AddMusicAlbum(
+		"Metallica - Master of Puppets",
+		"Metallica",
+		"Master of Puppets",
+		map[string]string{"01 - Battery.lrc": "01 - Battery.lrc"},
+	)
+	if err != nil {
+		t.Fatalf("AddMusicAlbum: %v", err)
+	}
+	if len(linked) != 1 {
+		t.Fatalf("expected 1 linked file, got %d: %v", len(linked), linked)
+	}
+
+	src := filepath.Join(stagingDir, "01 - Battery.lrc")
+	dst := filepath.Join(env.Music, "Metallica", "Master of Puppets", "01 - Battery.lrc")
+	if !os.SameFile(mustStat(t, src), mustStat(t, dst)) {
+		t.Error("expected .lrc file to be hard linked")
+	}
+}
+
+func TestAddMusicAlbum_AutoDiscover(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+	stagingDir := filepath.Join(env.Media, "Pink Floyd - The Wall")
+	createFile(t, filepath.Join(stagingDir, "Disc 1"), "01 - In the Flesh.flac", "audio")
+	createFile(t, filepath.Join(stagingDir, "Disc 1"), "01 - In the Flesh.lrc", "lyrics")
+	createFile(t, filepath.Join(stagingDir, "Disc 2"), "01 - Hey You.flac", "audio")
+
+	linked, err := mgr.AddMusicAlbum("Pink Floyd - The Wall", "Pink Floyd", "The Wall", nil)
+	if err != nil {
+		t.Fatalf("AddMusicAlbum: %v", err)
+	}
+	if len(linked) != 3 {
+		t.Fatalf("expected 3 linked files, got %d: %v", len(linked), linked)
+	}
+	for _, rel := range []string{
+		filepath.Join("Disc 1", "01 - In the Flesh.flac"),
+		filepath.Join("Disc 1", "01 - In the Flesh.lrc"),
+		filepath.Join("Disc 2", "01 - Hey You.flac"),
+	} {
+		src := filepath.Join(stagingDir, rel)
+		dst := filepath.Join(env.Music, "Pink Floyd", "The Wall", rel)
+		if !os.SameFile(mustStat(t, src), mustStat(t, dst)) {
+			t.Errorf("expected %q to be hard linked", rel)
+		}
+	}
+}
+
+func TestAddMusicAlbum_RejectsInvalidPaths(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+	files := map[string]string{"lyrics.lrc": "lyrics.lrc"}
+
+	for _, tc := range []struct {
+		mediaPath string
+		artist    string
+		album     string
+	}{
+		{mediaPath: "../escape", artist: "Artist", album: "Album"},
+		{mediaPath: ".", artist: "../escape", album: "Album"},
+		{mediaPath: ".", artist: "Artist", album: "../escape"},
+	} {
+		if _, err := mgr.AddMusicAlbum(tc.mediaPath, tc.artist, tc.album, files); err == nil {
+			t.Errorf("AddMusicAlbum(%q, %q, %q) expected error", tc.mediaPath, tc.artist, tc.album)
+		}
+	}
+}
+
 func TestOrganizeArtist_MultiDisc(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
@@ -690,83 +783,6 @@ func TestAddMovie_ThreeLetterLangAndPlainSrt(t *testing.T) {
 	}
 }
 
-func TestSubtitleMovie_WithLang(t *testing.T) {
-	env := newTestEnv(t)
-	mgr := env.mgrMovies()
-
-	// Create movie directory in library
-	title := "Inception (2010)"
-	movieDir := filepath.Join(env.Movies, title)
-	if err := os.MkdirAll(movieDir, 0755); err != nil {
-		t.Fatalf("failed to create movie directory: %v", err)
-	}
-
-	subtitleContent := "1\n00:00:01,000 --> 00:00:05,000\nHello world\n"
-	lang := "es"
-	path, err := mgr.SubtitleMovie(title, lang, subtitleContent)
-	if err != nil {
-		t.Fatalf("SubtitleMovie: %v", err)
-	}
-
-	expectedPath := filepath.Join(movieDir, "Inception (2010).es.srt")
-	if path != expectedPath {
-		t.Errorf("expected path %q, got %q", expectedPath, path)
-	}
-
-	// Check file exists with correct content
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("failed to read subtitle file: %v", err)
-	}
-	if string(content) != subtitleContent {
-		t.Errorf("subtitle content mismatch: got %q, want %q", string(content), subtitleContent)
-	}
-}
-
-func TestSubtitleMovie_NoLang(t *testing.T) {
-	env := newTestEnv(t)
-	mgr := env.mgrMovies()
-
-	title := "The Matrix (1999)"
-	movieDir := filepath.Join(env.Movies, title)
-	if err := os.MkdirAll(movieDir, 0755); err != nil {
-		t.Fatalf("failed to create movie directory: %v", err)
-	}
-
-	subtitleContent := "1\n00:00:01,000 --> 00:00:05,000\nWelcome to the real world.\n"
-	path, err := mgr.SubtitleMovie(title, "", subtitleContent)
-	if err != nil {
-		t.Fatalf("SubtitleMovie: %v", err)
-	}
-
-	expectedPath := filepath.Join(movieDir, "The Matrix (1999).srt")
-	if path != expectedPath {
-		t.Errorf("expected path %q, got %q", expectedPath, path)
-	}
-
-	content, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("failed to read subtitle file: %v", err)
-	}
-	if string(content) != subtitleContent {
-		t.Errorf("subtitle content mismatch")
-	}
-}
-
-func TestSubtitleMovie_MovieDirectoryMissing(t *testing.T) {
-	env := newTestEnv(t)
-	mgr := env.mgrMovies()
-
-	title := "Nonexistent Movie"
-	_, err := mgr.SubtitleMovie(title, "en", "subtitle")
-	if err == nil {
-		t.Fatal("expected error when movie directory does not exist")
-	}
-	if !errors.Is(err, TitleNotFound) {
-		t.Errorf("expected TitleNotFound, got: %v", err)
-	}
-}
-
 func TestDelistTitle_Movies_RemovesLibraryOnly(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
@@ -916,6 +932,47 @@ func TestListTitleFiles_TV(t *testing.T) {
 	}
 }
 
+func TestListAlbumFiles(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+	albumDir := filepath.Join(env.Music, "Metallica", "Master of Puppets")
+	createFile(t, albumDir, "01 - Battery.flac", "audio")
+	createFile(t, albumDir, "01 - Battery.lrc", "lyrics")
+
+	files, err := mgr.ListAlbumFiles("Metallica", "Master of Puppets")
+	if err != nil {
+		t.Fatalf("ListAlbumFiles: %v", err)
+	}
+	want := []string{
+		filepath.Join(albumDir, "01 - Battery.flac"),
+		filepath.Join(albumDir, "01 - Battery.lrc"),
+	}
+	if len(files) != len(want) {
+		t.Fatalf("expected %d files, got %d: %v", len(want), len(files), files)
+	}
+	for i := range want {
+		if files[i] != want[i] {
+			t.Errorf("files[%d] = %q, want %q", i, files[i], want[i])
+		}
+	}
+}
+
+func TestListAlbumFiles_InvalidPath(t *testing.T) {
+	mgr := newTestEnv(t).mgrMusic()
+	for _, tc := range []struct {
+		artist string
+		album  string
+	}{
+		{artist: "../escape", album: "Album"},
+		{artist: "Artist", album: "../escape"},
+		{artist: "Artist", album: ""},
+	} {
+		if _, err := mgr.ListAlbumFiles(tc.artist, tc.album); !errors.Is(err, ErrInvalidLibraryTitle) {
+			t.Errorf("ListAlbumFiles(%q, %q) error = %v, want ErrInvalidLibraryTitle", tc.artist, tc.album, err)
+		}
+	}
+}
+
 func TestListTitleFiles_InvalidTitle(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
@@ -1034,6 +1091,26 @@ func TestAddMovie_WithFilesMap(t *testing.T) {
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("expected file %s to exist: %v", path, err)
 		}
+	}
+}
+
+func TestAddMovie_WithFilesMap_SubtitleOnly(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMovies()
+	createFile(t, filepath.Join(env.Media, "Inception"), "subtitle.srt", "subtitles")
+
+	linked, err := mgr.AddMovie("Inception", "Inception (2010)", map[string]string{
+		"subtitle.srt": "Inception (2010).en.srt",
+	})
+	if err != nil {
+		t.Fatalf("AddMovie with subtitle-only files map: %v", err)
+	}
+	if len(linked) != 1 {
+		t.Fatalf("expected 1 linked file, got %d: %v", len(linked), linked)
+	}
+	dst := filepath.Join(env.Movies, "Inception (2010)", "Inception (2010).en.srt")
+	if _, err := os.Stat(dst); err != nil {
+		t.Fatalf("expected subtitle at %q: %v", dst, err)
 	}
 }
 

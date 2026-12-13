@@ -117,7 +117,6 @@ createFile(t, filepath.Join(env.Movies, "Inception (2010)"), "Inception (2010).m
 ### 4. Common error types to test
 
 - `ErrInvalidLibraryTitle` - title is not a direct child of the library dir (e.g. `../escape`, empty string, or the library root itself)
-- `TitleNotFound` - movie folder doesn't exist under the library dir
 - `ErrNoVideoFiles` - no .mp4/.mkv files found at source path
 
 ## Running Tests
@@ -148,6 +147,8 @@ Multiple library paths are supported via TOML arrays. The `lib-index` query para
 ## Key Utilities
 
 - `media.MediaManager.ListLibraryTitles(q string)` - list subdirectories, optionally filtered by search query
+- `media.MediaManager.ListAlbumFiles(artist, album string)` - list files under a music album
+- `media.MediaManager.AddMusicAlbum(mediaPath, artist, album, files)` - add one staged music album, optionally using an explicit files map
 - `media.MediaManager.resolveLibraryTitleDir(title string)` - resolve `LibraryDir/title`, validates it's a direct child
 - `media.MediaManager.DelistArtist(artist string)` - remove `LibraryDir/artist` from the music library only
 - `media.FindVideoFiles(path string)` - recursively find .mp4/.mkv files

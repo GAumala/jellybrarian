@@ -11,9 +11,6 @@ import (
 	"jellybrarian/text"
 )
 
-// TitleNotFound is returned by SubtitleMovie when no library folder exists for the given title.
-var TitleNotFound = errors.New("title not found")
-
 // ErrInvalidLibraryTitle is returned when LibraryDir/title is not a direct child folder of LibraryDir.
 var ErrInvalidLibraryTitle = errors.New("invalid library title")
 
@@ -233,6 +230,30 @@ func (mgr MediaManager) ListTitleFiles(title string) ([]string, error) {
 	return listAllFilesUnder(dir)
 }
 
+// ListAlbumFiles returns all file paths under LibraryDir/artist/album, recursively.
+func (mgr MediaManager) ListAlbumFiles(artist, album string) ([]string, error) {
+	albumDir, err := mgr.resolveLibraryAlbumDir(artist, album)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(albumDir); err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("%w: album %q by %q was not found in the library", ErrInvalidLibraryTitle, album, artist)
+		}
+		return nil, fmt.Errorf("failed to stat album directory %q: %w", albumDir, err)
+	}
+	return listAllFilesUnder(albumDir)
+}
+
+func (mgr MediaManager) resolveLibraryAlbumDir(artist, album string) (string, error) {
+	artistDir, err := mgr.resolveLibraryTitleDir(artist)
+	if err != nil {
+		return "", err
+	}
+	albumMgr := MediaManager{LibraryDir: artistDir}
+	return albumMgr.resolveLibraryTitleDir(album)
+}
+
 // DelistTitle removes the library folder LibraryDir/title (hardlinks and files created under it).
 // Files under MediaDir are not deleted. If the folder is already absent, DelistTitle succeeds (idempotent).
 func (mgr MediaManager) DelistTitle(title string) error {
@@ -302,6 +323,52 @@ func (mgr MediaManager) OrganizeArtist(artist string) ([]string, error) {
 	}
 
 	return organized, nil
+}
+
+// AddMusicAlbum hard-links files under MediaDir/mediaPath into LibraryDir/artist/album.
+// If files is non-empty, it maps paths relative to mediaPath to paths relative to the album.
+// Otherwise, every file is discovered and its relative layout is preserved.
+func (mgr MediaManager) AddMusicAlbum(mediaPath, artist, album string, files map[string]string) ([]string, error) {
+	srcBase, err := validateRelPath(mgr.MediaDir, mediaPath, "media")
+	if err != nil {
+		return nil, err
+	}
+	dstBase, err := mgr.resolveLibraryAlbumDir(artist, album)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(files) > 0 {
+		links, err := buildLinksFromMap(srcBase, dstBase, files)
+		if err != nil {
+			return nil, err
+		}
+		return hardlinkFiles(links)
+	}
+
+	sources, err := listAllFilesUnder(srcBase)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list album files: %w", err)
+	}
+	if len(sources) == 0 {
+		return nil, fmt.Errorf("no files found under %q", srcBase)
+	}
+	links := make(map[string]string, len(sources))
+	info, err := os.Stat(srcBase)
+	if err != nil {
+		return nil, err
+	}
+	for _, src := range sources {
+		dstRel := filepath.Base(src)
+		if info.IsDir() {
+			dstRel, err = filepath.Rel(srcBase, src)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve album file %q: %w", src, err)
+			}
+		}
+		links[src] = filepath.Join(dstBase, dstRel)
+	}
+	return hardlinkFiles(links)
 }
 
 func (mgr MediaManager) organizeAlbum(album albumInfo) ([]string, error) {
@@ -522,36 +589,4 @@ func (mgr MediaManager) AddMovie(mediaPath string, title string, files map[strin
 		}
 	}
 	return hardlinkFiles(links)
-}
-
-// SubtitleMovie creates a subtitle file for an existing movie in the library.
-// The movie directory must exist under LibraryDir/title.
-// If lang is non-empty, the file will be named {title}.{lang}.srt, otherwise {title}.srt.
-// subs is the full SRT (or other subtitle) text to write.
-// Returns the path to the created subtitle file.
-func (mgr MediaManager) SubtitleMovie(title, lang, subs string) (string, error) {
-	movieDir, err := mgr.resolveLibraryTitleDir(title)
-	if err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(movieDir); err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("%w: the provided title %q was not found in the movies library; use the exact movie folder name", TitleNotFound, title)
-		}
-		return "", fmt.Errorf("cannot access movie directory %q: %w", movieDir, err)
-	}
-
-	var filename string
-	if lang == "" {
-		filename = title + ".srt"
-	} else {
-		filename = fmt.Sprintf("%s.%s.srt", title, strings.ToLower(lang))
-	}
-	subPath := filepath.Join(movieDir, filename)
-
-	// Write file, overwriting if exists
-	if err := os.WriteFile(subPath, []byte(subs), 0644); err != nil {
-		return "", fmt.Errorf("failed to write subtitle file %q: %w", subPath, err)
-	}
-	return subPath, nil
 }

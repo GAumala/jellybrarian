@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 
@@ -90,6 +89,81 @@ func New(cfg *config.Config) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(names)
+	})
+
+	mux.HandleFunc("GET /media/music/files", func(w http.ResponseWriter, r *http.Request) {
+		mgr, err := createMediaManager(r, cfg, LibraryMusic)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		artist := r.URL.Query().Get("artist")
+		album := r.URL.Query().Get("album")
+		if artist == "" {
+			http.Error(w, "artist query parameter is required", http.StatusBadRequest)
+			return
+		}
+		if album == "" {
+			http.Error(w, "album query parameter is required", http.StatusBadRequest)
+			return
+		}
+
+		files, err := mgr.ListAlbumFiles(artist, album)
+		if err != nil {
+			if errors.Is(err, media.ErrInvalidLibraryTitle) {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(files)
+	})
+
+	mux.HandleFunc("PUT /media/music/add", func(w http.ResponseWriter, r *http.Request) {
+		mgr, err := createMediaManager(r, cfg, LibraryMusic)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		mediaPath := r.URL.Query().Get("media-path")
+		artist := r.URL.Query().Get("artist")
+		album := r.URL.Query().Get("album")
+		if mediaPath == "" {
+			http.Error(w, "media-path query parameter is required", http.StatusBadRequest)
+			return
+		}
+		if artist == "" {
+			http.Error(w, "artist query parameter is required", http.StatusBadRequest)
+			return
+		}
+		if album == "" {
+			http.Error(w, "album query parameter is required", http.StatusBadRequest)
+			return
+		}
+
+		files := parseFilesBody(r)
+		linked, err := mgr.AddMusicAlbum(mediaPath, artist, album, files)
+		if err != nil {
+			if errors.Is(err, media.ErrInvalidLibraryTitle) {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"media_path": mediaPath,
+			"artist":     artist,
+			"album":      album,
+			"linked":     linked,
+		})
 	})
 
 	mux.HandleFunc("GET /media/movies/titles", func(w http.ResponseWriter, r *http.Request) {
@@ -371,45 +445,6 @@ func New(cfg *config.Config) http.Handler {
 			"media_path": mediaPath,
 			"title":      title,
 			"linked":     linked,
-		})
-	})
-
-	mux.HandleFunc("PUT /media/movies/subtitles", func(w http.ResponseWriter, r *http.Request) {
-		mgr, err := createMediaManager(r, cfg, LibraryMovies)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-
-		title := r.URL.Query().Get("title")
-		lang := r.URL.Query().Get("lang")
-
-		if title == "" {
-			http.Error(w, "title query parameter is required", http.StatusBadRequest)
-			return
-		}
-
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "failed to read request body", http.StatusBadRequest)
-			return
-		}
-
-		path, err := mgr.SubtitleMovie(title, lang, string(body))
-		if err != nil {
-			if errors.Is(err, media.TitleNotFound) || errors.Is(err, media.ErrInvalidLibraryTitle) {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{
-			"title": title,
-			"lang":  lang,
-			"path":  path,
 		})
 	})
 

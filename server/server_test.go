@@ -113,6 +113,80 @@ func TestDelistArtistEndpoint(t *testing.T) {
 	}
 }
 
+func TestListMusicAlbumFilesEndpoint(t *testing.T) {
+	cfg := testConfig(t)
+	albumDir := filepath.Join(cfg.JellyfinMusic[0], "Radiohead", "Kid A")
+	if err := os.MkdirAll(albumDir, 0755); err != nil {
+		t.Fatalf("failed to create album dir: %v", err)
+	}
+	for _, name := range []string{"01 - Everything in Its Right Place.flac", "01 - Everything in Its Right Place.lrc"} {
+		if err := os.WriteFile(filepath.Join(albumDir, name), []byte(name), 0644); err != nil {
+			t.Fatalf("failed to create album file: %v", err)
+		}
+	}
+
+	values := url.Values{"artist": {"Radiohead"}, "album": {"Kid A"}}
+	req := httptest.NewRequest(http.MethodGet, "/media/music/files?"+values.Encode(), nil)
+	req.Header.Set("X-Jellybrarian-Token", "test-secret")
+	resp := httptest.NewRecorder()
+
+	New(cfg).ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, resp.Code, resp.Body.String())
+	}
+	if got := resp.Body.String(); !strings.Contains(got, ".flac") || !strings.Contains(got, ".lrc") {
+		t.Fatalf("unexpected album files response: %s", got)
+	}
+}
+
+func TestAddMusicAlbumEndpoint(t *testing.T) {
+	cfg := testConfig(t)
+	stagingDir := filepath.Join(cfg.Media, "Radiohead - Kid A")
+	if err := os.MkdirAll(stagingDir, 0755); err != nil {
+		t.Fatalf("failed to create staging dir: %v", err)
+	}
+	lyrics := filepath.Join(stagingDir, "01 - Everything in Its Right Place.lrc")
+	if err := os.WriteFile(lyrics, []byte("[00:01.00]lyrics"), 0644); err != nil {
+		t.Fatalf("failed to create lyrics: %v", err)
+	}
+	audio := filepath.Join(stagingDir, "01 - Everything in Its Right Place.flac")
+	if err := os.WriteFile(audio, []byte("audio"), 0644); err != nil {
+		t.Fatalf("failed to create audio: %v", err)
+	}
+
+	values := url.Values{
+		"media-path": {"Radiohead - Kid A"},
+		"artist":     {"Radiohead"},
+		"album":      {"Kid A"},
+	}
+	req := httptest.NewRequest(http.MethodPut, "/media/music/add?"+values.Encode(), nil)
+	req.Header.Set("X-Jellybrarian-Token", "test-secret")
+	resp := httptest.NewRecorder()
+
+	New(cfg).ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, resp.Code, resp.Body.String())
+	}
+	dst := filepath.Join(cfg.JellyfinMusic[0], "Radiohead", "Kid A", "01 - Everything in Its Right Place.lrc")
+	srcInfo, err := os.Stat(lyrics)
+	if err != nil {
+		t.Fatalf("failed to stat lyrics source: %v", err)
+	}
+	dstInfo, err := os.Stat(dst)
+	if err != nil {
+		t.Fatalf("failed to stat lyrics destination: %v", err)
+	}
+	if !os.SameFile(srcInfo, dstInfo) {
+		t.Fatal("expected lyrics source and destination to be hard links")
+	}
+	audioDst := filepath.Join(cfg.JellyfinMusic[0], "Radiohead", "Kid A", "01 - Everything in Its Right Place.flac")
+	if _, err := os.Stat(audioDst); err != nil {
+		t.Fatalf("expected discovered audio destination: %v", err)
+	}
+}
+
 func TestServeScopedFile(t *testing.T) {
 	cfg := testConfig(t)
 	for _, dir := range []string{filepath.Join(filepath.Dir(cfg.Media), "movies"), filepath.Join(filepath.Dir(cfg.Media), "tv")} {
