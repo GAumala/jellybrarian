@@ -16,7 +16,7 @@ import (
 
 func TestServeMovieClip(t *testing.T) {
 	cfg := testConfig(t)
-	movies := filepath.Join(filepath.Dir(cfg.Media), "movies")
+	movies := filepath.Join(filepath.Dir(cfg.Source), "movies")
 	if err := os.MkdirAll(filepath.Join(movies, "Example"), 0755); err != nil {
 		t.Fatalf("create movie dir: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestServeMovieClip(t *testing.T) {
 
 func TestServeClipRemovesFileAfterClientWriteFailure(t *testing.T) {
 	cfg := testConfig(t)
-	movies := filepath.Join(filepath.Dir(cfg.Media), "movies")
+	movies := filepath.Join(filepath.Dir(cfg.Source), "movies")
 	if err := os.MkdirAll(movies, 0755); err != nil {
 		t.Fatalf("create movie dir: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestServeClipRemovesFileAfterClientWriteFailure(t *testing.T) {
 
 func TestServeTVClipReturnsInsufficientStorage(t *testing.T) {
 	cfg := testConfig(t)
-	tv := filepath.Join(filepath.Dir(cfg.Media), "tv")
+	tv := filepath.Join(filepath.Dir(cfg.Source), "tv")
 	if err := os.MkdirAll(filepath.Join(tv, "Example", "Season 1"), 0755); err != nil {
 		t.Fatalf("create TV dir: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestServeTVClipReturnsInsufficientStorage(t *testing.T) {
 
 func TestServeClipRejectsOutsideSubtitle(t *testing.T) {
 	cfg := testConfig(t)
-	movies := filepath.Join(filepath.Dir(cfg.Media), "movies")
+	movies := filepath.Join(filepath.Dir(cfg.Source), "movies")
 	if err := os.MkdirAll(movies, 0755); err != nil {
 		t.Fatalf("create movies dir: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestParseClipTime(t *testing.T) {
 
 func TestServeClipRejectsSubMillisecondDuration(t *testing.T) {
 	cfg := testConfig(t)
-	movies := filepath.Join(filepath.Dir(cfg.Media), "movies")
+	movies := filepath.Join(filepath.Dir(cfg.Source), "movies")
 	if err := os.MkdirAll(movies, 0755); err != nil {
 		t.Fatalf("create movies dir: %v", err)
 	}

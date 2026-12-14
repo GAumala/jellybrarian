@@ -43,10 +43,10 @@ mux.HandleFunc("GET /media/movies/files", func(w http.ResponseWriter, r *http.Re
 ### 2. Use `createMediaManager` for library-scoped endpoints
 
 `createMediaManager(r, cfg, LibraryMovies)` handles `lib-index` resolution. It returns a `media.MediaManager` configured with:
-- `MediaDir`: from config (`media` key)
+- `SourceDir`: from config (`source` key)
 - `LibraryDir`: the resolved library path (`jellyfin_movies`, `jellyfin_tv`, or `jellyfin_music`)
 
-For endpoints that only need the media dir (not a library), use `mediaManager(cfg, "")` instead.
+For endpoints that only need the source dir (not a library), use `mediaManager(cfg, "")` instead.
 
 ### 3. Validate inputs early
 
@@ -83,11 +83,11 @@ Tests for `MediaManager` methods go in `media/media_test.go`. Tests for parsing 
 func newTestEnv(t *testing.T) testEnv {
     root := t.TempDir()
     e := testEnv{
-        Media:  filepath.Join(root, "media"),
+        Source: filepath.Join(root, "source"),
         Movies: filepath.Join(root, "jellyfin", "movies"),
         TV:     filepath.Join(root, "jellyfin", "tv"),
     }
-    for _, d := range []string{e.Media, e.Movies, e.TV} {
+    for _, d := range []string{e.Source, e.Movies, e.TV} {
         if err := os.MkdirAll(d, 0755); err != nil {
             t.Fatalf("failed to create dir %s: %v", d, err)
         }
@@ -98,8 +98,8 @@ func newTestEnv(t *testing.T) testEnv {
 
 Use the helper methods to get a `MediaManager`:
 ```go
-mgr := env.mgrMovies()  // MediaManager{MediaDir: env.Media, LibraryDir: env.Movies}
-mgr := env.mgrTV()       // MediaManager{MediaDir: env.Media, LibraryDir: env.TV}
+mgr := env.mgrMovies()  // MediaManager{SourceDir: env.Source, LibraryDir: env.Movies}
+mgr := env.mgrTV()      // MediaManager{SourceDir: env.Source, LibraryDir: env.TV}
 ```
 
 Create test files with:
@@ -138,7 +138,7 @@ go build -o jellybrarian .
 ## Configuration
 
 The `Config` struct holds:
-- `Media` (string) - staging area for downloads
+- `Source` (string) - root containing source files linked into libraries
 - `AuthToken` (string) - loaded from `JELLYBRARIAN_AUTH_TOKEN`; empty disables auth
 - `JellyfinMusic`, `JellyfinMovies`, `JellyfinTV` (each `[]string`) - library roots
 
@@ -148,7 +148,7 @@ Multiple library paths are supported via TOML arrays. The `lib-index` query para
 
 - `media.MediaManager.ListLibraryTitles(q string)` - list subdirectories, optionally filtered by search query
 - `media.MediaManager.ListAlbumFiles(artist, album string)` - list files under a music album
-- `media.MediaManager.AddMusicAlbum(mediaPath, artist, album, files)` - add one staged music album, optionally using an explicit files map
+- `media.MediaManager.AddMusicAlbum(sourcePath, artist, album, files)` - add one source music album, optionally using an explicit files map
 - `media.MediaManager.resolveLibraryTitleDir(title string)` - resolve `LibraryDir/title`, validates it's a direct child
 - `media.MediaManager.DelistArtist(artist string)` - remove `LibraryDir/artist` from the music library only
 - `media.FindVideoFiles(path string)` - recursively find .mp4/.mkv files

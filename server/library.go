@@ -31,7 +31,7 @@ func libraryPaths(cfg *config.Config, kind LibraryKind) (paths []string, field s
 }
 
 // createMediaManager reads lib-index from the request (default 0), resolves the
-// library directory for the given kind, and returns a MediaManager. GET /media/list
+// library directory for the given kind, and returns a MediaManager. GET /source/list
 // should use mediaManager(cfg, "") instead.
 func createMediaManager(r *http.Request, cfg *config.Config, kind LibraryKind) (media.MediaManager, error) {
 	idx, err := queryInt(r, "lib-index", 0)
@@ -60,5 +60,5 @@ func requireLibPath(paths []string, field string, idx int) (string, error) {
 }
 
 func mediaManager(cfg *config.Config, libDir string) media.MediaManager {
-	return media.MediaManager{MediaDir: cfg.Media, LibraryDir: libDir}
+	return media.MediaManager{SourceDir: cfg.Source, LibraryDir: libDir}
 }

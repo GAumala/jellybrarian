@@ -16,7 +16,7 @@ import (
 func TestAuthRequired(t *testing.T) {
 	handler := New(testConfig(t))
 
-	req := httptest.NewRequest(http.MethodGet, "/media/list", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/list", nil)
 	resp := httptest.NewRecorder()
 
 	handler.ServeHTTP(resp, req)
@@ -29,7 +29,7 @@ func TestAuthRequired(t *testing.T) {
 func TestAuthWithTokenHeader(t *testing.T) {
 	handler := New(testConfig(t))
 
-	req := httptest.NewRequest(http.MethodGet, "/media/list", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/list", nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -43,7 +43,7 @@ func TestAuthWithTokenHeader(t *testing.T) {
 func TestAuthWithBearerToken(t *testing.T) {
 	handler := New(testConfig(t))
 
-	req := httptest.NewRequest(http.MethodGet, "/media/list", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/list", nil)
 	req.Header.Set("Authorization", "Bearer test-secret")
 	resp := httptest.NewRecorder()
 
@@ -59,7 +59,7 @@ func TestAuthDisabledWithoutConfiguredToken(t *testing.T) {
 	cfg.AuthToken = ""
 	handler := New(cfg)
 
-	req := httptest.NewRequest(http.MethodGet, "/media/list", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/list", nil)
 	resp := httptest.NewRecorder()
 
 	handler.ServeHTTP(resp, req)
@@ -69,15 +69,15 @@ func TestAuthDisabledWithoutConfiguredToken(t *testing.T) {
 	}
 }
 
-func TestListMediaQuery(t *testing.T) {
+func TestListSourceQuery(t *testing.T) {
 	cfg := testConfig(t)
 	for _, name := range []string{"The Matrix", "Inception"} {
-		if err := os.Mkdir(filepath.Join(cfg.Media, name), 0755); err != nil {
-			t.Fatalf("failed to create media entry %q: %v", name, err)
+		if err := os.Mkdir(filepath.Join(cfg.Source, name), 0755); err != nil {
+			t.Fatalf("failed to create source entry %q: %v", name, err)
 		}
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/media/list?q=matrix", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/list?q=matrix", nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -142,23 +142,23 @@ func TestListMusicAlbumFilesEndpoint(t *testing.T) {
 
 func TestAddMusicAlbumEndpoint(t *testing.T) {
 	cfg := testConfig(t)
-	stagingDir := filepath.Join(cfg.Media, "Radiohead - Kid A")
-	if err := os.MkdirAll(stagingDir, 0755); err != nil {
-		t.Fatalf("failed to create staging dir: %v", err)
+	sourceDir := filepath.Join(cfg.Source, "Radiohead - Kid A")
+	if err := os.MkdirAll(sourceDir, 0755); err != nil {
+		t.Fatalf("failed to create source dir: %v", err)
 	}
-	lyrics := filepath.Join(stagingDir, "01 - Everything in Its Right Place.lrc")
+	lyrics := filepath.Join(sourceDir, "01 - Everything in Its Right Place.lrc")
 	if err := os.WriteFile(lyrics, []byte("[00:01.00]lyrics"), 0644); err != nil {
 		t.Fatalf("failed to create lyrics: %v", err)
 	}
-	audio := filepath.Join(stagingDir, "01 - Everything in Its Right Place.flac")
+	audio := filepath.Join(sourceDir, "01 - Everything in Its Right Place.flac")
 	if err := os.WriteFile(audio, []byte("audio"), 0644); err != nil {
 		t.Fatalf("failed to create audio: %v", err)
 	}
 
 	values := url.Values{
-		"media-path": {"Radiohead - Kid A"},
-		"artist":     {"Radiohead"},
-		"album":      {"Kid A"},
+		"source-path": {"Radiohead - Kid A"},
+		"artist":      {"Radiohead"},
+		"album":       {"Kid A"},
 	}
 	req := httptest.NewRequest(http.MethodPut, "/media/music/add?"+values.Encode(), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
@@ -189,20 +189,20 @@ func TestAddMusicAlbumEndpoint(t *testing.T) {
 
 func TestServeScopedFile(t *testing.T) {
 	cfg := testConfig(t)
-	for _, dir := range []string{filepath.Join(filepath.Dir(cfg.Media), "movies"), filepath.Join(filepath.Dir(cfg.Media), "tv")} {
+	for _, dir := range []string{filepath.Join(filepath.Dir(cfg.Source), "movies"), filepath.Join(filepath.Dir(cfg.Source), "tv")} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatalf("failed to create library dir: %v", err)
 		}
 	}
-	cfg.JellyfinMovies = []string{filepath.Join(filepath.Dir(cfg.Media), "movies")}
-	cfg.JellyfinTV = []string{filepath.Join(filepath.Dir(cfg.Media), "tv")}
+	cfg.JellyfinMovies = []string{filepath.Join(filepath.Dir(cfg.Source), "movies")}
+	cfg.JellyfinTV = []string{filepath.Join(filepath.Dir(cfg.Source), "tv")}
 
 	tests := []struct {
 		name  string
 		route string
 		root  string
 	}{
-		{name: "media", route: "/media/file", root: cfg.Media},
+		{name: "source", route: "/source/file", root: cfg.Source},
 		{name: "music", route: "/media/music/file", root: cfg.JellyfinMusic[0]},
 		{name: "movies", route: "/media/movies/file", root: cfg.JellyfinMovies[0]},
 		{name: "tv", route: "/media/tv/file", root: cfg.JellyfinTV[0]},
@@ -239,12 +239,12 @@ func TestServeScopedFile(t *testing.T) {
 
 func TestServeScopedFileRejectsOutsidePath(t *testing.T) {
 	cfg := testConfig(t)
-	outside := filepath.Join(filepath.Dir(cfg.Media), "outside.txt")
+	outside := filepath.Join(filepath.Dir(cfg.Source), "outside.txt")
 	if err := os.WriteFile(outside, []byte("secret"), 0644); err != nil {
 		t.Fatalf("failed to write outside file: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/media/file?path="+url.QueryEscape(outside), nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/file?path="+url.QueryEscape(outside), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -260,12 +260,12 @@ func TestServeScopedFileRejectsOutsidePath(t *testing.T) {
 
 func TestUploadScopedFile(t *testing.T) {
 	cfg := testConfig(t)
-	targetDir := filepath.Join(cfg.Media, "uploads")
+	targetDir := filepath.Join(cfg.Source, "uploads")
 	if err := os.Mkdir(targetDir, 0755); err != nil {
 		t.Fatalf("failed to create upload directory: %v", err)
 	}
 	target := filepath.Join(targetDir, "movie.mkv")
-	req := httptest.NewRequest(http.MethodPut, "/media/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
+	req := httptest.NewRequest(http.MethodPut, "/source/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -285,8 +285,8 @@ func TestUploadScopedFile(t *testing.T) {
 
 func TestUploadScopedFileRejectsOutsidePath(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(filepath.Dir(cfg.Media), "outside.mkv")
-	req := httptest.NewRequest(http.MethodPut, "/media/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
+	target := filepath.Join(filepath.Dir(cfg.Source), "outside.mkv")
+	req := httptest.NewRequest(http.MethodPut, "/source/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -302,11 +302,11 @@ func TestUploadScopedFileRejectsOutsidePath(t *testing.T) {
 
 func TestUploadScopedFileDoesNotOverwrite(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(cfg.Media, "existing.mkv")
+	target := filepath.Join(cfg.Source, "existing.mkv")
 	if err := os.WriteFile(target, []byte("original"), 0644); err != nil {
 		t.Fatalf("failed to create existing file: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodPut, "/media/file?path="+url.QueryEscape(target), strings.NewReader("replacement"))
+	req := httptest.NewRequest(http.MethodPut, "/source/file?path="+url.QueryEscape(target), strings.NewReader("replacement"))
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -327,12 +327,12 @@ func TestUploadScopedFileDoesNotOverwrite(t *testing.T) {
 func TestUploadScopedFileRejectsSymlinkOutsidePath(t *testing.T) {
 	cfg := testConfig(t)
 	outside := t.TempDir()
-	link := filepath.Join(cfg.Media, "outside-link")
+	link := filepath.Join(cfg.Source, "outside-link")
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatalf("failed to create symlink: %v", err)
 	}
 	target := filepath.Join(link, "escaped.mkv")
-	req := httptest.NewRequest(http.MethodPut, "/media/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
+	req := httptest.NewRequest(http.MethodPut, "/source/file?path="+url.QueryEscape(target), strings.NewReader("video data"))
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -348,11 +348,11 @@ func TestUploadScopedFileRejectsSymlinkOutsidePath(t *testing.T) {
 
 func TestDeleteScopedFile(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(cfg.Media, "delete-me.mkv")
+	target := filepath.Join(cfg.Source, "delete-me.mkv")
 	if err := os.WriteFile(target, []byte("video data"), 0644); err != nil {
 		t.Fatalf("failed to create file: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodDelete, "/media/file?path="+url.QueryEscape(target), nil)
+	req := httptest.NewRequest(http.MethodDelete, "/source/file?path="+url.QueryEscape(target), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -368,11 +368,11 @@ func TestDeleteScopedFile(t *testing.T) {
 
 func TestDeleteScopedFileRejectsOutsidePath(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(filepath.Dir(cfg.Media), "outside.mkv")
+	target := filepath.Join(filepath.Dir(cfg.Source), "outside.mkv")
 	if err := os.WriteFile(target, []byte("secret"), 0644); err != nil {
 		t.Fatalf("failed to create outside file: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodDelete, "/media/file?path="+url.QueryEscape(target), nil)
+	req := httptest.NewRequest(http.MethodDelete, "/source/file?path="+url.QueryEscape(target), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -388,8 +388,8 @@ func TestDeleteScopedFileRejectsOutsidePath(t *testing.T) {
 
 func TestDeleteScopedFileNotFound(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(cfg.Media, "missing.mkv")
-	req := httptest.NewRequest(http.MethodDelete, "/media/file?path="+url.QueryEscape(target), nil)
+	target := filepath.Join(cfg.Source, "missing.mkv")
+	req := httptest.NewRequest(http.MethodDelete, "/source/file?path="+url.QueryEscape(target), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -402,11 +402,11 @@ func TestDeleteScopedFileNotFound(t *testing.T) {
 
 func TestDeleteScopedFileRejectsDirectory(t *testing.T) {
 	cfg := testConfig(t)
-	target := filepath.Join(cfg.Media, "directory")
+	target := filepath.Join(cfg.Source, "directory")
 	if err := os.Mkdir(target, 0755); err != nil {
 		t.Fatalf("failed to create directory: %v", err)
 	}
-	req := httptest.NewRequest(http.MethodDelete, "/media/file?path="+url.QueryEscape(target), nil)
+	req := httptest.NewRequest(http.MethodDelete, "/source/file?path="+url.QueryEscape(target), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -422,7 +422,7 @@ func TestDeleteScopedFileRejectsDirectory(t *testing.T) {
 
 func TestServeFFProbe(t *testing.T) {
 	cfg := testConfig(t)
-	path := filepath.Join(cfg.Media, "inspect.mkv")
+	path := filepath.Join(cfg.Source, "inspect.mkv")
 	if err := os.WriteFile(path, []byte("not a real media file"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -435,7 +435,7 @@ func TestServeFFProbe(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir)
 
-	req := httptest.NewRequest(http.MethodGet, "/media/ffprobe?path="+url.QueryEscape(path), nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/ffprobe?path="+url.QueryEscape(path), nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -451,7 +451,7 @@ func TestServeFFProbe(t *testing.T) {
 
 func TestServeAudio(t *testing.T) {
 	cfg := testConfig(t)
-	path := filepath.Join(cfg.Media, "inspect.mkv")
+	path := filepath.Join(cfg.Source, "inspect.mkv")
 	if err := os.WriteFile(path, []byte("video"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -465,7 +465,7 @@ func TestServeAudio(t *testing.T) {
 	}
 	t.Setenv("PATH", binDir)
 
-	req := httptest.NewRequest(http.MethodGet, "/media/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1&ext=aac", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1&ext=aac", nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -490,12 +490,12 @@ func TestServeAudio(t *testing.T) {
 
 func TestServeAudioRequiresRawExtension(t *testing.T) {
 	cfg := testConfig(t)
-	path := filepath.Join(cfg.Media, "inspect.mkv")
+	path := filepath.Join(cfg.Source, "inspect.mkv")
 	if err := os.WriteFile(path, []byte("video"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/media/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1", nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -508,12 +508,12 @@ func TestServeAudioRequiresRawExtension(t *testing.T) {
 
 func TestServeAudioRejectsUnknownRawExtension(t *testing.T) {
 	cfg := testConfig(t)
-	path := filepath.Join(cfg.Media, "inspect.mkv")
+	path := filepath.Join(cfg.Source, "inspect.mkv")
 	if err := os.WriteFile(path, []byte("video"), 0644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/media/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1&ext=mp3", nil)
+	req := httptest.NewRequest(http.MethodGet, "/source/audio?path="+url.QueryEscape(path)+"&type=raw&stream=0%3A1&ext=mp3", nil)
 	req.Header.Set("X-Jellybrarian-Token", "test-secret")
 	resp := httptest.NewRecorder()
 
@@ -528,16 +528,16 @@ func testConfig(t *testing.T) *config.Config {
 	t.Helper()
 
 	root := t.TempDir()
-	mediaDir := filepath.Join(root, "media")
+	sourceDir := filepath.Join(root, "source")
 	musicDir := filepath.Join(root, "music")
-	for _, dir := range []string{mediaDir, musicDir} {
+	for _, dir := range []string{sourceDir, musicDir} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			t.Fatalf("failed to create dir %s: %v", dir, err)
 		}
 	}
 
 	return &config.Config{
-		Media:         mediaDir,
+		Source:        sourceDir,
 		AuthToken:     "test-secret",
 		JellyfinMusic: []string{musicDir},
 	}

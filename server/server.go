@@ -14,7 +14,7 @@ import (
 func New(cfg *config.Config) http.Handler {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /media/list", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /source/list", func(w http.ResponseWriter, r *http.Request) {
 		limit, err := queryInt(r, "limit", 0)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -23,7 +23,7 @@ func New(cfg *config.Config) http.Handler {
 		mgr := mediaManager(cfg, "")
 		q := r.URL.Query().Get("q")
 
-		names, err := mgr.ListMedia(q, limit)
+		names, err := mgr.ListSource(q, limit)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -32,7 +32,7 @@ func New(cfg *config.Config) http.Handler {
 		json.NewEncoder(w).Encode(names)
 	})
 
-	mux.HandleFunc("GET /media/files", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /source/files", func(w http.ResponseWriter, r *http.Request) {
 		title := r.URL.Query().Get("title")
 		if title == "" {
 			http.Error(w, "title query parameter is required", http.StatusBadRequest)
@@ -40,7 +40,7 @@ func New(cfg *config.Config) http.Handler {
 		}
 		mgr := mediaManager(cfg, "")
 
-		files, err := mgr.ListMediaFiles(title)
+		files, err := mgr.ListSourceFiles(title)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -49,24 +49,24 @@ func New(cfg *config.Config) http.Handler {
 		json.NewEncoder(w).Encode(files)
 	})
 
-	mux.HandleFunc("GET /media/file", func(w http.ResponseWriter, r *http.Request) {
-		serveScopedFile(w, r, cfg.Media)
+	mux.HandleFunc("GET /source/file", func(w http.ResponseWriter, r *http.Request) {
+		serveScopedFile(w, r, cfg.Source)
 	})
 
-	mux.HandleFunc("PUT /media/file", func(w http.ResponseWriter, r *http.Request) {
-		uploadScopedFile(w, r, cfg.Media)
+	mux.HandleFunc("PUT /source/file", func(w http.ResponseWriter, r *http.Request) {
+		uploadScopedFile(w, r, cfg.Source)
 	})
 
-	mux.HandleFunc("DELETE /media/file", func(w http.ResponseWriter, r *http.Request) {
-		deleteScopedFile(w, r, cfg.Media)
+	mux.HandleFunc("DELETE /source/file", func(w http.ResponseWriter, r *http.Request) {
+		deleteScopedFile(w, r, cfg.Source)
 	})
 
-	mux.HandleFunc("GET /media/ffprobe", func(w http.ResponseWriter, r *http.Request) {
-		serveFFProbe(w, r, cfg.Media)
+	mux.HandleFunc("GET /source/ffprobe", func(w http.ResponseWriter, r *http.Request) {
+		serveFFProbe(w, r, cfg.Source)
 	})
 
-	mux.HandleFunc("GET /media/audio", func(w http.ResponseWriter, r *http.Request) {
-		serveAudio(w, r, cfg.Media)
+	mux.HandleFunc("GET /source/audio", func(w http.ResponseWriter, r *http.Request) {
+		serveAudio(w, r, cfg.Source)
 	})
 
 	mux.HandleFunc("GET /media/tv/titles", func(w http.ResponseWriter, r *http.Request) {
@@ -139,11 +139,11 @@ func New(cfg *config.Config) http.Handler {
 			return
 		}
 
-		mediaPath := r.URL.Query().Get("media-path")
+		sourcePath := r.URL.Query().Get("source-path")
 		artist := r.URL.Query().Get("artist")
 		album := r.URL.Query().Get("album")
-		if mediaPath == "" {
-			http.Error(w, "media-path query parameter is required", http.StatusBadRequest)
+		if sourcePath == "" {
+			http.Error(w, "source-path query parameter is required", http.StatusBadRequest)
 			return
 		}
 		if artist == "" {
@@ -156,7 +156,7 @@ func New(cfg *config.Config) http.Handler {
 		}
 
 		files := parseFilesBody(r)
-		linked, err := mgr.AddMusicAlbum(mediaPath, artist, album, files)
+		linked, err := mgr.AddMusicAlbum(sourcePath, artist, album, files)
 		if err != nil {
 			if errors.Is(err, media.ErrInvalidLibraryTitle) {
 				http.Error(w, err.Error(), http.StatusBadRequest)
@@ -168,10 +168,10 @@ func New(cfg *config.Config) http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"media_path": mediaPath,
-			"artist":     artist,
-			"album":      album,
-			"linked":     linked,
+			"source_path": sourcePath,
+			"artist":      artist,
+			"album":       album,
+			"linked":      linked,
 		})
 	})
 
@@ -384,11 +384,11 @@ func New(cfg *config.Config) http.Handler {
 			return
 		}
 
-		mediaPath := r.URL.Query().Get("media-path")
+		sourcePath := r.URL.Query().Get("source-path")
 		title := r.URL.Query().Get("title")
 
-		if mediaPath == "" {
-			http.Error(w, "media-path query parameter is required", http.StatusBadRequest)
+		if sourcePath == "" {
+			http.Error(w, "source-path query parameter is required", http.StatusBadRequest)
 			return
 		}
 		if title == "" {
@@ -398,7 +398,7 @@ func New(cfg *config.Config) http.Handler {
 
 		files := parseFilesBody(r)
 
-		linked, err := mgr.AddTVSeason(mediaPath, title, files)
+		linked, err := mgr.AddTVSeason(sourcePath, title, files)
 		if err != nil {
 			var nv *media.ErrNoVideoFiles
 			if errors.As(err, &nv) {
@@ -411,9 +411,9 @@ func New(cfg *config.Config) http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"media_path": mediaPath,
-			"title":      title,
-			"linked":     linked,
+			"source_path": sourcePath,
+			"title":       title,
+			"linked":      linked,
 		})
 	})
 
@@ -424,11 +424,11 @@ func New(cfg *config.Config) http.Handler {
 			return
 		}
 
-		mediaPath := r.URL.Query().Get("media-path")
+		sourcePath := r.URL.Query().Get("source-path")
 		title := r.URL.Query().Get("title")
 
-		if mediaPath == "" {
-			http.Error(w, "media-path query parameter is required", http.StatusBadRequest)
+		if sourcePath == "" {
+			http.Error(w, "source-path query parameter is required", http.StatusBadRequest)
 			return
 		}
 		if title == "" {
@@ -438,7 +438,7 @@ func New(cfg *config.Config) http.Handler {
 
 		files := parseFilesBody(r)
 
-		linked, err := mgr.AddMovie(mediaPath, title, files)
+		linked, err := mgr.AddMovie(sourcePath, title, files)
 		if err != nil {
 			var nv *media.ErrNoVideoFiles
 			if errors.As(err, &nv) {
@@ -451,9 +451,9 @@ func New(cfg *config.Config) http.Handler {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"media_path": mediaPath,
-			"title":      title,
-			"linked":     linked,
+			"source_path": sourcePath,
+			"title":       title,
+			"linked":      linked,
 		})
 	})
 

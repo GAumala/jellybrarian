@@ -19,7 +19,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("media dir: %s", cfg.Media)
+	log.Printf("source dir: %s", cfg.Source)
 	log.Printf("jellyfin music:  %v", cfg.JellyfinMusic)
 	log.Printf("jellyfin movies: %v", cfg.JellyfinMovies)
 	log.Printf("jellyfin tv:     %v", cfg.JellyfinTV)

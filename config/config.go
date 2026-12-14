@@ -10,18 +10,18 @@ import (
 // rawConfig is the top-level config.toml shape. Jellyfin path keys are optional;
 // each may be a string or []string (single string becomes a one-element slice).
 type rawConfig struct {
-	Media          string `toml:"media"`
+	Source         string `toml:"source"`
 	JellyfinMusic  any    `toml:"jellyfin_music"`
 	JellyfinMovies any    `toml:"jellyfin_movies"`
 	JellyfinTV     any    `toml:"jellyfin_tv"`
 }
 
 // Config is the normalized shape after Load. Jellyfin slices are never nil
-// (possibly empty). After a successful Load, media exists as a directory and
+// (possibly empty). After a successful Load, source exists as a directory and
 // every jellyfin path entry is non-empty and exists as a directory. AuthToken
 // comes from JELLYBRARIAN_AUTH_TOKEN; an empty value disables authentication.
 type Config struct {
-	Media          string
+	Source         string
 	AuthToken      string
 	JellyfinMusic  []string
 	JellyfinMovies []string
@@ -57,7 +57,7 @@ func refineConfig(raw rawConfig) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
-		Media:          raw.Media,
+		Source:         raw.Source,
 		AuthToken:      os.Getenv("JELLYBRARIAN_AUTH_TOKEN"),
 		JellyfinMusic:  music,
 		JellyfinMovies: movies,
@@ -88,7 +88,7 @@ func optionalStringListFromAny(key string, v any) ([]string, error) {
 }
 
 func (cfg Config) validate() error {
-	if err := validateDir(cfg.Media, "media"); err != nil {
+	if err := validateDir(cfg.Source, "source"); err != nil {
 		return err
 	}
 	if err := validateAllDirs(cfg.JellyfinMusic, "jellyfin_music"); err != nil {

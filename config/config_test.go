@@ -10,13 +10,13 @@ func TestLoadWithoutAuthToken(t *testing.T) {
 	t.Setenv("JELLYBRARIAN_AUTH_TOKEN", "")
 
 	root := t.TempDir()
-	mediaDir := filepath.Join(root, "media")
-	if err := os.MkdirAll(mediaDir, 0755); err != nil {
-		t.Fatalf("failed to create media dir: %v", err)
+	sourceDir := filepath.Join(root, "source")
+	if err := os.MkdirAll(sourceDir, 0755); err != nil {
+		t.Fatalf("failed to create source dir: %v", err)
 	}
 
 	configPath := filepath.Join(root, "config.toml")
-	body := `media = "` + filepath.ToSlash(mediaDir) + `"`
+	body := `source = "` + filepath.ToSlash(sourceDir) + `"`
 	if err := os.WriteFile(configPath, []byte(body), 0644); err != nil {
 		t.Fatalf("failed to write config: %v", err)
 	}
@@ -34,13 +34,13 @@ func TestLoadAuthToken(t *testing.T) {
 	t.Setenv("JELLYBRARIAN_AUTH_TOKEN", "test-secret")
 
 	root := t.TempDir()
-	mediaDir := filepath.Join(root, "media")
-	if err := os.MkdirAll(mediaDir, 0755); err != nil {
-		t.Fatalf("failed to create media dir: %v", err)
+	sourceDir := filepath.Join(root, "source")
+	if err := os.MkdirAll(sourceDir, 0755); err != nil {
+		t.Fatalf("failed to create source dir: %v", err)
 	}
 
 	configPath := filepath.Join(root, "config.toml")
-	body := `media = "` + filepath.ToSlash(mediaDir) + `"`
+	body := `source = "` + filepath.ToSlash(sourceDir) + `"`
 	if err := os.WriteFile(configPath, []byte(body), 0644); err != nil {
 		t.Fatalf("failed to write config: %v", err)
 	}

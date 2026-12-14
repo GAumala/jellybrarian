@@ -8,17 +8,17 @@ import (
 	"time"
 )
 
-// testEnv is a temp tree with media + three jellyfin library roots.
+// testEnv is a temp tree with source + three jellyfin library roots.
 func newTestEnv(t *testing.T) testEnv {
 	t.Helper()
 	root := t.TempDir()
 	e := testEnv{
-		Media:  filepath.Join(root, "media"),
+		Source: filepath.Join(root, "source"),
 		Music:  filepath.Join(root, "jellyfin", "music"),
 		Movies: filepath.Join(root, "jellyfin", "movies"),
 		TV:     filepath.Join(root, "jellyfin", "tv"),
 	}
-	for _, d := range []string{e.Media, e.Music, e.Movies, e.TV} {
+	for _, d := range []string{e.Source, e.Music, e.Movies, e.TV} {
 		if err := os.MkdirAll(d, 0755); err != nil {
 			t.Fatalf("failed to create dir %s: %v", d, err)
 		}
@@ -27,22 +27,22 @@ func newTestEnv(t *testing.T) testEnv {
 }
 
 type testEnv struct {
-	Media  string
+	Source string
 	Music  string
 	Movies string
 	TV     string
 }
 
 func (e testEnv) mgrMusic() MediaManager {
-	return MediaManager{MediaDir: e.Media, LibraryDir: e.Music}
+	return MediaManager{SourceDir: e.Source, LibraryDir: e.Music}
 }
 
 func (e testEnv) mgrMovies() MediaManager {
-	return MediaManager{MediaDir: e.Media, LibraryDir: e.Movies}
+	return MediaManager{SourceDir: e.Source, LibraryDir: e.Movies}
 }
 
 func (e testEnv) mgrTV() MediaManager {
-	return MediaManager{MediaDir: e.Media, LibraryDir: e.TV}
+	return MediaManager{SourceDir: e.Source, LibraryDir: e.TV}
 }
 
 // createFile creates a file with the given content inside dir.
@@ -56,11 +56,11 @@ func createFile(t *testing.T, dir, name, content string) {
 	}
 }
 
-func TestListMedia_Empty(t *testing.T) {
+func TestListSource_Empty(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	names, err := mgr.ListMedia("", 0)
+	names, err := mgr.ListSource("", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -69,14 +69,14 @@ func TestListMedia_Empty(t *testing.T) {
 	}
 }
 
-func TestListMedia_ReturnsEntries(t *testing.T) {
+func TestListSource_ReturnsEntries(t *testing.T) {
 	env := newTestEnv(t)
 
-	os.Mkdir(filepath.Join(env.Media, "Some Movie"), 0755)
-	os.Mkdir(filepath.Join(env.Media, "Artist - Album"), 0755)
-	os.WriteFile(filepath.Join(env.Media, "random.txt"), []byte("hi"), 0644)
+	os.Mkdir(filepath.Join(env.Source, "Some Movie"), 0755)
+	os.Mkdir(filepath.Join(env.Source, "Artist - Album"), 0755)
+	os.WriteFile(filepath.Join(env.Source, "random.txt"), []byte("hi"), 0644)
 
-	names, err := env.mgrMusic().ListMedia("", 0)
+	names, err := env.mgrMusic().ListSource("", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -95,12 +95,12 @@ func TestListMedia_ReturnsEntries(t *testing.T) {
 	}
 }
 
-func TestListMedia_QueryTakesPriorityOverLimit(t *testing.T) {
+func TestListSource_QueryTakesPriorityOverLimit(t *testing.T) {
 	env := newTestEnv(t)
 	for i, name := range []string{"The Matrix", "The Matrix Reloaded", "Inception"} {
-		path := filepath.Join(env.Media, name)
+		path := filepath.Join(env.Source, name)
 		if err := os.Mkdir(path, 0755); err != nil {
-			t.Fatalf("failed to create media entry %q: %v", name, err)
+			t.Fatalf("failed to create source entry %q: %v", name, err)
 		}
 		modified := time.Unix(0, int64(i+1))
 		if err := os.Chtimes(path, modified, modified); err != nil {
@@ -108,7 +108,7 @@ func TestListMedia_QueryTakesPriorityOverLimit(t *testing.T) {
 		}
 	}
 
-	names, err := env.mgrMusic().ListMedia("matrix", 1)
+	names, err := env.mgrMusic().ListSource("matrix", 1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestOrganizeArtist_SingleDisc(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	albumDir := filepath.Join(env.Media, "Metallica - Master of Puppets")
+	albumDir := filepath.Join(env.Source, "Metallica - Master of Puppets")
 	createFile(t, albumDir, "01 - Battery.flac", "audio-data-1")
 	createFile(t, albumDir, "02 - Master of Puppets.flac", "audio-data-2")
 
@@ -161,7 +161,7 @@ func TestOrganizeArtist_LyricsSidecar(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	albumDir := filepath.Join(env.Media, "Metallica - Master of Puppets")
+	albumDir := filepath.Join(env.Source, "Metallica - Master of Puppets")
 	createFile(t, albumDir, "01 - Battery.flac", "audio")
 	createFile(t, albumDir, "01 - Battery.lrc", "[00:01.00]Battery")
 
@@ -179,8 +179,8 @@ func TestOrganizeArtist_LyricsSidecar(t *testing.T) {
 func TestAddMusicAlbum_LyricsOnly(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
-	stagingDir := filepath.Join(env.Media, "Metallica - Master of Puppets")
-	createFile(t, stagingDir, "01 - Battery.lrc", "[00:01.00]Battery")
+	sourceDir := filepath.Join(env.Source, "Metallica - Master of Puppets")
+	createFile(t, sourceDir, "01 - Battery.lrc", "[00:01.00]Battery")
 
 	linked, err := mgr.AddMusicAlbum(
 		"Metallica - Master of Puppets",
@@ -195,7 +195,7 @@ func TestAddMusicAlbum_LyricsOnly(t *testing.T) {
 		t.Fatalf("expected 1 linked file, got %d: %v", len(linked), linked)
 	}
 
-	src := filepath.Join(stagingDir, "01 - Battery.lrc")
+	src := filepath.Join(sourceDir, "01 - Battery.lrc")
 	dst := filepath.Join(env.Music, "Metallica", "Master of Puppets", "01 - Battery.lrc")
 	if !os.SameFile(mustStat(t, src), mustStat(t, dst)) {
 		t.Error("expected .lrc file to be hard linked")
@@ -205,10 +205,10 @@ func TestAddMusicAlbum_LyricsOnly(t *testing.T) {
 func TestAddMusicAlbum_AutoDiscover(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
-	stagingDir := filepath.Join(env.Media, "Pink Floyd - The Wall")
-	createFile(t, filepath.Join(stagingDir, "Disc 1"), "01 - In the Flesh.flac", "audio")
-	createFile(t, filepath.Join(stagingDir, "Disc 1"), "01 - In the Flesh.lrc", "lyrics")
-	createFile(t, filepath.Join(stagingDir, "Disc 2"), "01 - Hey You.flac", "audio")
+	sourceDir := filepath.Join(env.Source, "Pink Floyd - The Wall")
+	createFile(t, filepath.Join(sourceDir, "Disc 1"), "01 - In the Flesh.flac", "audio")
+	createFile(t, filepath.Join(sourceDir, "Disc 1"), "01 - In the Flesh.lrc", "lyrics")
+	createFile(t, filepath.Join(sourceDir, "Disc 2"), "01 - Hey You.flac", "audio")
 
 	linked, err := mgr.AddMusicAlbum("Pink Floyd - The Wall", "Pink Floyd", "The Wall", nil)
 	if err != nil {
@@ -222,7 +222,7 @@ func TestAddMusicAlbum_AutoDiscover(t *testing.T) {
 		filepath.Join("Disc 1", "01 - In the Flesh.lrc"),
 		filepath.Join("Disc 2", "01 - Hey You.flac"),
 	} {
-		src := filepath.Join(stagingDir, rel)
+		src := filepath.Join(sourceDir, rel)
 		dst := filepath.Join(env.Music, "Pink Floyd", "The Wall", rel)
 		if !os.SameFile(mustStat(t, src), mustStat(t, dst)) {
 			t.Errorf("expected %q to be hard linked", rel)
@@ -254,7 +254,7 @@ func TestOrganizeArtist_MultiDisc(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	albumDir := filepath.Join(env.Media, "Pink Floyd - The Wall")
+	albumDir := filepath.Join(env.Source, "Pink Floyd - The Wall")
 	createFile(t, filepath.Join(albumDir, "Disc 1"), "01 - In the Flesh.flac", "audio")
 	createFile(t, filepath.Join(albumDir, "Disc 2"), "01 - Hey You.flac", "audio")
 
@@ -282,8 +282,8 @@ func TestOrganizeArtist_MultipleAlbums(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	createFile(t, filepath.Join(env.Media, "Radiohead - OK Computer"), "01 - Airbag.flac", "audio")
-	createFile(t, filepath.Join(env.Media, "Radiohead - Kid A"), "01 - Everything in Its Right Place.flac", "audio")
+	createFile(t, filepath.Join(env.Source, "Radiohead - OK Computer"), "01 - Airbag.flac", "audio")
+	createFile(t, filepath.Join(env.Source, "Radiohead - Kid A"), "01 - Everything in Its Right Place.flac", "audio")
 
 	linked, err := mgr.OrganizeArtist("Radiohead")
 	if err != nil {
@@ -308,7 +308,7 @@ func TestOrganizeArtist_CaseInsensitive(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	createFile(t, filepath.Join(env.Media, "TOOL - Lateralus"), "01 - The Grudge.flac", "audio")
+	createFile(t, filepath.Join(env.Source, "TOOL - Lateralus"), "01 - The Grudge.flac", "audio")
 
 	linked, err := mgr.OrganizeArtist("tool")
 	if err != nil {
@@ -324,7 +324,7 @@ func TestOrganizeArtist_SkipsExisting(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
 
-	albumDir := filepath.Join(env.Media, "Deftones - White Pony")
+	albumDir := filepath.Join(env.Source, "Deftones - White Pony")
 	createFile(t, albumDir, "01 - Feiticeira.flac", "audio")
 
 	_, err := mgr.OrganizeArtist("Deftones")
@@ -469,7 +469,7 @@ func TestFilterTitlesByQuery(t *testing.T) {
 
 func TestFindVideoFiles(t *testing.T) {
 	env := newTestEnv(t)
-	showDir := filepath.Join(env.Media, "Breaking Bad")
+	showDir := filepath.Join(env.Source, "Breaking Bad")
 	createFile(t, showDir, "Breaking.Bad.S01E01.Pilot.720p.WEB-DL.x264-GROUP.mkv", "video1")
 	createFile(t, showDir, "other.txt", "ignore")
 	createFile(t, showDir, "episode.mp4", "video2")
@@ -496,8 +496,8 @@ func TestFindVideoFiles(t *testing.T) {
 
 func TestFindVideoFiles_SingleFile(t *testing.T) {
 	env := newTestEnv(t)
-	singleMkv := filepath.Join(env.Media, "movie.mkv")
-	createFile(t, env.Media, "movie.mkv", "content")
+	singleMkv := filepath.Join(env.Source, "movie.mkv")
+	createFile(t, env.Source, "movie.mkv", "content")
 
 	videos, err := FindVideoFiles(singleMkv)
 	if err != nil {
@@ -507,8 +507,8 @@ func TestFindVideoFiles_SingleFile(t *testing.T) {
 		t.Fatalf("expected single path %q, got %v", singleMkv, videos)
 	}
 
-	txtPath := filepath.Join(env.Media, "readme.txt")
-	createFile(t, env.Media, "readme.txt", "text")
+	txtPath := filepath.Join(env.Source, "readme.txt")
+	createFile(t, env.Source, "readme.txt", "text")
 	videos2, err := FindVideoFiles(txtPath)
 	if err != nil {
 		t.Fatalf("FindVideoFiles(txt): %v", err)
@@ -521,7 +521,7 @@ func TestFindVideoFiles_SingleFile(t *testing.T) {
 func TestAddMovie_ErrNoVideoFiles(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
-	txtPath := filepath.Join(env.Media, "only.txt")
+	txtPath := filepath.Join(env.Source, "only.txt")
 	if err := os.WriteFile(txtPath, []byte("x"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +538,7 @@ func TestAddMovie_ErrNoVideoFiles(t *testing.T) {
 func TestAddTVSeason_ErrNoVideoFiles(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrTV()
-	showDir := filepath.Join(env.Media, "EmptyShow")
+	showDir := filepath.Join(env.Source, "EmptyShow")
 	if err := os.MkdirAll(showDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -559,7 +559,7 @@ func TestAddTVSeason_VideosPresentButNoneParsed(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrTV()
 
-	showDir := filepath.Join(env.Media, "Nothing")
+	showDir := filepath.Join(env.Source, "Nothing")
 	if err := os.MkdirAll(showDir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestAddTVSeason(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrTV()
 
-	showDir := filepath.Join(env.Media, "Breaking Bad")
+	showDir := filepath.Join(env.Source, "Breaking Bad")
 	createFile(t, showDir, "Breaking.Bad.S01E01.Pilot.720p.WEB-DL.x264-GROUP.mkv", "pilot")
 	createFile(t, showDir, "Breaking.Bad.S01E02.Cats.In.The.Bag.720p.mkv", "ep2")
 
@@ -639,7 +639,7 @@ func TestAddMovie_SingleFile(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	createFile(t, env.Media, "Inception.2010.1080p.mkv", "movie-content")
+	createFile(t, env.Source, "Inception.2010.1080p.mkv", "movie-content")
 
 	linked, err := mgr.AddMovie("Inception.2010.1080p.mkv", "Inception (2010)", nil)
 	if err != nil {
@@ -660,7 +660,7 @@ func TestAddMovie_SingleFile(t *testing.T) {
 	if info.IsDir() {
 		t.Error("expected destination to be a file")
 	}
-	srcPath := filepath.Join(env.Media, "Inception.2010.1080p.mkv")
+	srcPath := filepath.Join(env.Source, "Inception.2010.1080p.mkv")
 	srcInfo, _ := os.Stat(srcPath)
 	if !os.SameFile(srcInfo, info) {
 		t.Error("expected source and destination to be hard links (same inode)")
@@ -671,7 +671,7 @@ func TestAddMovie_MultipleParts(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	movieDir := filepath.Join(env.Media, "Lord of the Rings")
+	movieDir := filepath.Join(env.Source, "Lord of the Rings")
 	createFile(t, movieDir, "part1.mkv", "part1")
 	createFile(t, movieDir, "part2.mkv", "part2")
 
@@ -714,7 +714,7 @@ func TestAddMovie_AudioAndSubtitles(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	movieDir := filepath.Join(env.Media, "Dune")
+	movieDir := filepath.Join(env.Source, "Dune")
 	createFile(t, movieDir, "Dune.2021.1080p.mkv", "video")
 	createFile(t, movieDir, "Dune.2021.es.aac", "spanish-audio")
 	createFile(t, movieDir, "Dune.2021.en.srt", "english-subs")
@@ -755,7 +755,7 @@ func TestAddMovie_ThreeLetterLangAndPlainSrt(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	movieDir := filepath.Join(env.Media, "Alien")
+	movieDir := filepath.Join(env.Source, "Alien")
 	createFile(t, movieDir, "Alien.1979.mkv", "video")
 	createFile(t, movieDir, "Alien.1979.eng.srt", "english-subs")
 	createFile(t, movieDir, "Alien.1979.srt", "no-lang-subs")
@@ -786,7 +786,7 @@ func TestAddMovie_ThreeLetterLangAndPlainSrt(t *testing.T) {
 func TestDelistTitle_Movies_RemovesLibraryOnly(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
-	createFile(t, env.Media, "Inception.2010.1080p.mkv", "movie-content")
+	createFile(t, env.Source, "Inception.2010.1080p.mkv", "movie-content")
 	if _, err := mgr.AddMovie("Inception.2010.1080p.mkv", "Inception (2010)", nil); err != nil {
 		t.Fatalf("AddMovie: %v", err)
 	}
@@ -794,7 +794,7 @@ func TestDelistTitle_Movies_RemovesLibraryOnly(t *testing.T) {
 	if _, err := os.Stat(libDir); err != nil {
 		t.Fatalf("library dir missing: %v", err)
 	}
-	srcPath := filepath.Join(env.Media, "Inception.2010.1080p.mkv")
+	srcPath := filepath.Join(env.Source, "Inception.2010.1080p.mkv")
 	if err := mgr.DelistTitle("Inception (2010)"); err != nil {
 		t.Fatalf("DelistTitle: %v", err)
 	}
@@ -802,14 +802,14 @@ func TestDelistTitle_Movies_RemovesLibraryOnly(t *testing.T) {
 		t.Fatal("expected library folder removed")
 	}
 	if _, err := os.Stat(srcPath); err != nil {
-		t.Fatalf("media file should remain: %v", err)
+		t.Fatalf("source file should remain: %v", err)
 	}
 }
 
 func TestDelistTitle_TV(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrTV()
-	showDir := filepath.Join(env.Media, "Show")
+	showDir := filepath.Join(env.Source, "Show")
 	createFile(t, showDir, "Show.S01E01.mkv", "ep1")
 	if _, err := mgr.AddTVSeason("Show", "My Show (2020)", nil); err != nil {
 		t.Fatalf("AddTVSeason: %v", err)
@@ -846,7 +846,7 @@ func TestDelistTitle_InvalidTitle(t *testing.T) {
 func TestDelistArtist_RemovesLibraryOnly(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMusic()
-	albumDir := filepath.Join(env.Media, "Radiohead - Kid A")
+	albumDir := filepath.Join(env.Source, "Radiohead - Kid A")
 	createFile(t, albumDir, "01 - Everything in Its Right Place.flac", "audio")
 	if _, err := mgr.OrganizeArtist("Radiohead"); err != nil {
 		t.Fatalf("OrganizeArtist: %v", err)
@@ -864,7 +864,7 @@ func TestDelistArtist_RemovesLibraryOnly(t *testing.T) {
 		t.Fatal("expected artist library folder removed")
 	}
 	if _, err := os.Stat(filepath.Join(albumDir, "01 - Everything in Its Right Place.flac")); err != nil {
-		t.Fatalf("media file should remain: %v", err)
+		t.Fatalf("source file should remain: %v", err)
 	}
 }
 
@@ -999,69 +999,69 @@ func TestListTitleFiles_TitleNotFound(t *testing.T) {
 	}
 }
 
-func TestListMediaFiles_EmptyDir(t *testing.T) {
+func TestListSourceFiles_EmptyDir(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	os.Mkdir(filepath.Join(env.Media, "SomeMovie"), 0755)
-	files, err := mgr.ListMediaFiles("SomeMovie")
+	os.Mkdir(filepath.Join(env.Source, "SomeMovie"), 0755)
+	files, err := mgr.ListSourceFiles("SomeMovie")
 	if err != nil {
-		t.Fatalf("ListMediaFiles: %v", err)
+		t.Fatalf("ListSourceFiles: %v", err)
 	}
 	if len(files) != 0 {
 		t.Fatalf("expected empty list, got %v", files)
 	}
 }
 
-func TestListMediaFiles_WithFiles(t *testing.T) {
+func TestListSourceFiles_WithFiles(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	createFile(t, filepath.Join(env.Media, "SomeMovie"), "video1.mkv", "content")
-	createFile(t, filepath.Join(env.Media, "SomeMovie"), "video2.mp4", "content")
-	createFile(t, filepath.Join(env.Media, "SomeMovie", "subdir"), "video3.mkv", "content")
+	createFile(t, filepath.Join(env.Source, "SomeMovie"), "video1.mkv", "content")
+	createFile(t, filepath.Join(env.Source, "SomeMovie"), "video2.mp4", "content")
+	createFile(t, filepath.Join(env.Source, "SomeMovie", "subdir"), "video3.mkv", "content")
 
-	files, err := mgr.ListMediaFiles("SomeMovie")
+	files, err := mgr.ListSourceFiles("SomeMovie")
 	if err != nil {
-		t.Fatalf("ListMediaFiles: %v", err)
+		t.Fatalf("ListSourceFiles: %v", err)
 	}
 	if len(files) != 3 {
 		t.Fatalf("expected 3 files, got %d: %v", len(files), files)
 	}
 	for _, f := range files {
-		if filepath.Dir(f) != filepath.Join(env.Media, "SomeMovie") {
-			if filepath.Dir(filepath.Dir(f)) != filepath.Join(env.Media, "SomeMovie") {
+		if filepath.Dir(f) != filepath.Join(env.Source, "SomeMovie") {
+			if filepath.Dir(filepath.Dir(f)) != filepath.Join(env.Source, "SomeMovie") {
 				t.Errorf("file %q not under SomeMovie", f)
 			}
 		}
 	}
 }
 
-func TestListMediaFiles_InvalidTitle(t *testing.T) {
+func TestListSourceFiles_InvalidTitle(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	_, err := mgr.ListMediaFiles("../escape")
+	_, err := mgr.ListSourceFiles("../escape")
 	if err == nil {
 		t.Fatal("expected error for invalid title")
 	}
 }
 
-func TestListMediaFiles_TitleNotFound(t *testing.T) {
+func TestListSourceFiles_TitleNotFound(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	_, err := mgr.ListMediaFiles("Nonexistent")
+	_, err := mgr.ListSourceFiles("Nonexistent")
 	if err == nil {
 		t.Fatal("expected error for nonexistent title")
 	}
 }
 
-func TestListMediaFiles_EmptyTitle(t *testing.T) {
+func TestListSourceFiles_EmptyTitle(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	_, err := mgr.ListMediaFiles("")
+	_, err := mgr.ListSourceFiles("")
 	if err == nil {
 		t.Fatal("expected error for empty title")
 	}
@@ -1071,8 +1071,8 @@ func TestAddMovie_WithFilesMap(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	createFile(t, env.Media, "movie.mkv", "video-content")
-	createFile(t, env.Media, "audio.es.aac", "spanish-audio")
+	createFile(t, env.Source, "movie.mkv", "video-content")
+	createFile(t, env.Source, "audio.es.aac", "spanish-audio")
 
 	files := map[string]string{
 		"movie.mkv":    "Inception (2010).mkv",
@@ -1097,7 +1097,7 @@ func TestAddMovie_WithFilesMap(t *testing.T) {
 func TestAddMovie_WithFilesMap_SubtitleOnly(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
-	createFile(t, filepath.Join(env.Media, "Inception"), "subtitle.srt", "subtitles")
+	createFile(t, filepath.Join(env.Source, "Inception"), "subtitle.srt", "subtitles")
 
 	linked, err := mgr.AddMovie("Inception", "Inception (2010)", map[string]string{
 		"subtitle.srt": "Inception (2010).en.srt",
@@ -1118,8 +1118,8 @@ func TestAddTVSeason_WithFilesMap(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrTV()
 
-	createFile(t, env.Media, "ep1.mkv", "video1")
-	createFile(t, env.Media, "ep2.mkv", "video2")
+	createFile(t, env.Source, "ep1.mkv", "video1")
+	createFile(t, env.Source, "ep2.mkv", "video2")
 
 	files := map[string]string{
 		"ep1.mkv": "Season 1/My Show (2020) - S01E01.mkv",
@@ -1158,8 +1158,8 @@ func TestAddMovie_WithFilesMap_EscapingDest(t *testing.T) {
 	env := newTestEnv(t)
 	mgr := env.mgrMovies()
 
-	os.Mkdir(filepath.Join(env.Media, "SomeDir"), 0755)
-	createFile(t, filepath.Join(env.Media, "SomeDir"), "movie.mkv", "video")
+	os.Mkdir(filepath.Join(env.Source, "SomeDir"), 0755)
+	createFile(t, filepath.Join(env.Source, "SomeDir"), "movie.mkv", "video")
 
 	files := map[string]string{
 		"movie.mkv": "../../../etc/passwd",

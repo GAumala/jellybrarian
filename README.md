@@ -39,7 +39,7 @@ Copy and edit `config.toml`.
 
 | Key | Required | Description |
 |-----|----------|-------------|
-| `media` | **yes** | Root folder for downloads and staging (where new rips land). Must exist as a directory. |
+| `source` | **yes** | Root containing source files that are hard-linked into library directories. Must exist as a directory. |
 | `jellyfin_music` | no | Music library root(s). Omit if you only use movies/TV. |
 | `jellyfin_movies` | no | Movie library root(s). |
 | `jellyfin_tv` | no | TV library root(s). |
@@ -47,7 +47,7 @@ Copy and edit `config.toml`.
 Each `jellyfin_*` value may be either a **single string** or a **TOML array of strings** if you have multiple library roots for that type:
 
 ```toml
-media = "/mnt/hdd0/media"
+source = "/mnt/hdd0/source"
 
 jellyfin_music  = "/mnt/hdd0/jellyfin/music"
 jellyfin_movies = "/mnt/ssd/jellyfin/movies"
@@ -69,23 +69,23 @@ to the gitignored `.env` file; Docker can load it with `--env-file .env`.
 Authenticated requests can provide the token in either of these headers:
 
 ```bash
-curl -H "Authorization: Bearer $JELLYBRARIAN_AUTH_TOKEN" http://localhost:8090/media/list
-curl -H "X-Jellybrarian-Token: $JELLYBRARIAN_AUTH_TOKEN" http://localhost:8090/media/list
+curl -H "Authorization: Bearer $JELLYBRARIAN_AUTH_TOKEN" http://localhost:8090/source/list
+curl -H "X-Jellybrarian-Token: $JELLYBRARIAN_AUTH_TOKEN" http://localhost:8090/source/list
 ```
 
 ### Choosing a library at runtime (`lib-index`)
 
-Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, default **`0`**). It selects **which** path to use when `jellyfin_music`, `jellyfin_movies`, or `jellyfin_tv` is an array (or always `0` when there is only one path). **`GET /media/list` does not use `lib-index`** (it only lists `media`).
+Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, default **`0`**). It selects **which** path to use when `jellyfin_music`, `jellyfin_movies`, or `jellyfin_tv` is an array (or always `0` when there is only one path). **`GET /source/list` does not use `lib-index`** (it only lists `source`).
 
 | Endpoint | Uses `jellyfin_*` |
 |----------|-------------------|
-| `GET /media/list` | — (`lib-index` ignored) |
-| `GET /media/files` | — (`lib-index` ignored) |
-| `GET /media/file` | — (`lib-index` ignored) |
-| `PUT /media/file` | — (`lib-index` ignored) |
-| `DELETE /media/file` | — (`lib-index` ignored) |
-| `GET /media/ffprobe` | — (`lib-index` ignored) |
-| `GET /media/audio` | — (`lib-index` ignored) |
+| `GET /source/list` | — (`lib-index` ignored) |
+| `GET /source/files` | — (`lib-index` ignored) |
+| `GET /source/file` | — (`lib-index` ignored) |
+| `PUT /source/file` | — (`lib-index` ignored) |
+| `DELETE /source/file` | — (`lib-index` ignored) |
+| `GET /source/ffprobe` | — (`lib-index` ignored) |
+| `GET /source/audio` | — (`lib-index` ignored) |
 | `GET /media/music/files` | `jellyfin_music` |
 | `GET /media/music/file` | `jellyfin_music` |
 | `GET /media/tv/titles` | `jellyfin_tv` |
@@ -127,9 +127,9 @@ Flags:
 
 ## API
 
-### `GET /media/list`
+### `GET /source/list`
 
-Lists entries in the **media** directory (`media` in config), sorted oldest → newest (newest at the bottom). Results can be filtered by keyword.
+Lists entries in the **source** directory (`source` in config), sorted oldest → newest (newest at the bottom). Results can be filtered by keyword.
 Useful for spotting recently added files that still need to be organized into Jellyfin.
 
 **Query parameters:**
@@ -141,9 +141,9 @@ Useful for spotting recently added files that still need to be organized into Je
 | `lib-index` | —      | Ignored for this route. |
 
 ```bash
-curl http://localhost:8090/media/list
-curl "http://localhost:8090/media/list?q=matrix"
-curl "http://localhost:8090/media/list?limit=20"
+curl http://localhost:8090/source/list
+curl "http://localhost:8090/source/list?q=matrix"
+curl "http://localhost:8090/source/list?limit=20"
 ```
 
 ```json
@@ -152,115 +152,115 @@ curl "http://localhost:8090/media/list?limit=20"
 
 ---
 
-### `GET /media/files`
+### `GET /source/files`
 
-Lists all files recursively under a direct child of the **media** directory.
+Lists all files recursively under a direct child of the **source** directory.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `title` | yes | Name of a direct child folder under `media`. |
+| `title` | yes | Name of a direct child folder under `source`. |
 | `lib-index` | — | Ignored for this route. |
 
 ```bash
-curl "http://localhost:8090/media/files?title=Breaking%20Bad"
+curl "http://localhost:8090/source/files?title=Breaking%20Bad"
 ```
 
 Response:
 ```json
-["/mnt/hdd0/media/Breaking Bad/episode-1.mkv", "/mnt/hdd0/media/Breaking Bad/episode-2.mkv"]
+["/mnt/hdd0/source/Breaking Bad/episode-1.mkv", "/mnt/hdd0/source/Breaking Bad/episode-2.mkv"]
 ```
 
 ---
 
-### `GET /media/file`
+### `GET /source/file`
 
-Fetches one file from the **media** directory for inspection. The `path` value should be an absolute path returned by `GET /media/files` and must refer to a file under the configured `media` root.
+Fetches one file from the **source** directory for inspection. The `path` value should be an absolute path returned by `GET /source/files` and must refer to a file under the configured `source` root.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `path` | yes | Absolute file path under the configured `media` directory. |
+| `path` | yes | Absolute file path under the configured `source` directory. |
 | `lib-index` | — | Ignored for this route. |
 
 The response body is the raw file contents. The endpoint supports normal HTTP content-type detection and range requests.
 
 ```bash
-curl "http://localhost:8090/media/file?path=%2Fmnt%2Fhdd0%2Fmedia%2FBreaking%20Bad%2Fepisode-1.mkv" \
+curl "http://localhost:8090/source/file?path=%2Fmnt%2Fhdd0%2Fsource%2FBreaking%20Bad%2Fepisode-1.mkv" \
   -o episode-1.mkv
 ```
 
 ---
 
-### `PUT /media/file`
+### `PUT /source/file`
 
-Uploads a file to the **media** directory. The target directory must already exist, and the target path must be an absolute path within the configured `media` root. Existing files are never overwritten.
+Uploads a file to the **source** directory. The target directory must already exist, and the target path must be an absolute path within the configured `source` root. Existing files are never overwritten.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `path` | yes | Absolute target file path under the configured `media` directory. |
+| `path` | yes | Absolute target file path under the configured `source` directory. |
 | `lib-index` | — | Ignored for this route. |
 
 The request body is written as the raw file contents. The endpoint returns **201 Created** on success and **409 Conflict** if the target file already exists.
 
-This endpoint is also used to add sidecar files such as movie subtitles and music lyrics to an existing staging directory. After uploading the sidecar, rerun the applicable movie add or artist organize endpoint to hard-link it into the selected library.
+This endpoint is also used to add sidecar files such as movie subtitles and music lyrics to an existing source directory. After uploading the sidecar, rerun the applicable movie add or artist organize endpoint to hard-link it into the selected library.
 
 ```bash
-curl -X PUT "http://localhost:8090/media/file?path=%2Fmnt%2Fhdd0%2Fmedia%2FBreaking%20Bad%2Fepisode-1.mkv" \
+curl -X PUT "http://localhost:8090/source/file?path=%2Fmnt%2Fhdd0%2Fsource%2FBreaking%20Bad%2Fepisode-1.mkv" \
   --data-binary @episode-1.mkv
 ```
 
 ---
 
-### `DELETE /media/file`
+### `DELETE /source/file`
 
-Deletes one regular file from the **media** directory. The target path must be an absolute path within the configured `media` root.
+Deletes one regular file from the **source** directory. The target path must be an absolute path within the configured `source` root.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `path` | yes | Absolute file path under the configured `media` directory. |
+| `path` | yes | Absolute file path under the configured `source` directory. |
 | `lib-index` | — | Ignored for this route. |
 
-The endpoint returns **204 No Content** on success, **404 Not Found** if the file does not exist, and **400 Bad Request** for directories or paths outside the media root.
+The endpoint returns **204 No Content** on success, **404 Not Found** if the file does not exist, and **400 Bad Request** for directories or paths outside the source root.
 
 ```bash
-curl -X DELETE "http://localhost:8090/media/file?path=%2Fmnt%2Fhdd0%2Fmedia%2FBreaking%20Bad%2Fepisode-1.mkv"
+curl -X DELETE "http://localhost:8090/source/file?path=%2Fmnt%2Fhdd0%2Fsource%2FBreaking%20Bad%2Fepisode-1.mkv"
 ```
 
 ---
 
-### `GET /media/ffprobe`
+### `GET /source/ffprobe`
 
-Returns `ffprobe` metadata for one file under the configured **media** directory as JSON. The `path` value should be an absolute path returned by `GET /media/files`.
+Returns `ffprobe` metadata for one file under the configured **source** directory as JSON. The `path` value should be an absolute path returned by `GET /source/files`.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `path` | yes | Absolute file path under the configured `media` directory. |
+| `path` | yes | Absolute file path under the configured `source` directory. |
 | `lib-index` | — | Ignored for this route. |
 
 ```bash
-curl "http://localhost:8090/media/ffprobe?path=%2Fmnt%2Fhdd0%2Fmedia%2FBreaking%20Bad%2Fepisode-1.mkv"
+curl "http://localhost:8090/source/ffprobe?path=%2Fmnt%2Fhdd0%2Fsource%2FBreaking%20Bad%2Fepisode-1.mkv"
 ```
 
 ---
 
-### `GET /media/audio`
+### `GET /source/audio`
 
-Extracts one audio stream from a video file under the configured **media** directory and streams it in the response. The `path` value should be an absolute path returned by `GET /media/files`.
+Extracts one audio stream from a video file under the configured **source** directory and streams it in the response. The `path` value should be an absolute path returned by `GET /source/files`.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `path` | yes | Absolute video file path under the configured `media` directory. |
+| `path` | yes | Absolute video file path under the configured `source` directory. |
 | `type` | yes | `raw` to copy the stream without re-encoding, or `wav` to convert it to mono 22050 Hz WAV. |
 | `stream` | yes | ffmpeg stream map, such as `0:1` or `0:a:1`. |
 | `ext` | raw only | Output extension: `aac`, `ac3`, or `m4a`. |
@@ -271,9 +271,9 @@ The response is streamed directly from ffmpeg and is not written to the server f
 The exact ffmpeg commands used are listed in [Audio Extraction Commands](#audio-extraction-commands). The TV and movie audio endpoints build the same commands against their selected library roots.
 
 ```bash
-curl "http://localhost:8090/media/audio?path=%2Fmnt%2Fhdd0%2Fmedia%2Fmovie.mkv&type=raw&stream=0%3A1&ext=aac" \
+curl "http://localhost:8090/source/audio?path=%2Fmnt%2Fhdd0%2Fsource%2Fmovie.mkv&type=raw&stream=0%3A1&ext=aac" \
   -o movie.aac
-curl "http://localhost:8090/media/audio?path=%2Fmnt%2Fhdd0%2Fmedia%2Fmovie.mkv&type=wav&stream=0%3A1" \
+curl "http://localhost:8090/source/audio?path=%2Fmnt%2Fhdd0%2Fsource%2Fmovie.mkv&type=wav&stream=0%3A1" \
   -o movie.wav
 ```
 
@@ -448,7 +448,7 @@ curl "http://localhost:8090/media/movies/ffprobe?path=%2Fmnt%2Fhdd0%2Fjellyfin%2
 
 ### `GET /media/tv/audio`
 
-Extracts one audio stream from a video file under the selected **TV** Jellyfin library. It uses the same `path`, `type`, `stream`, and raw-only `ext` parameters as `GET /media/audio`; `path` must be under the selected `jellyfin_tv` root.
+Extracts one audio stream from a video file under the selected **TV** Jellyfin library. It uses the same `path`, `type`, `stream`, and raw-only `ext` parameters as `GET /source/audio`; `path` must be under the selected `jellyfin_tv` root.
 
 **Query parameters:**
 
@@ -468,7 +468,7 @@ The exact ffmpeg commands used are listed in [Audio Extraction Commands](#audio-
 
 ### `GET /media/movies/audio`
 
-Extracts one audio stream from a video file under the selected **movies** Jellyfin library. It uses the same `path`, `type`, `stream`, and raw-only `ext` parameters as `GET /media/audio`; `path` must be under the selected `jellyfin_movies` root.
+Extracts one audio stream from a video file under the selected **movies** Jellyfin library. It uses the same `path`, `type`, `stream`, and raw-only `ext` parameters as `GET /source/audio`; `path` must be under the selected `jellyfin_movies` root.
 
 **Query parameters:**
 
@@ -581,22 +581,22 @@ curl -G "http://localhost:8090/media/music/file" \
 
 ### `PUT /media/music/add`
 
-Hard-links one staged album into the selected **music** Jellyfin library. By default, every file under `media-path` is discovered and its relative directory layout is preserved.
+Hard-links one source album into the selected **music** Jellyfin library. By default, every file under `source-path` is discovered and its relative directory layout is preserved.
 
 **Query parameters:**
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `media-path` | yes | File or directory path under the media staging root. |
+| `source-path` | yes | File or directory path under the source root. |
 | `artist` | yes | Destination artist folder name. |
 | `album` | yes | Destination album folder name. |
 | `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
 
 ```bash
-curl -X PUT "http://localhost:8090/media/music/add?media-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets"
+curl -X PUT "http://localhost:8090/media/music/add?source-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets"
 ```
 
-An optional request body can provide a `files` map instead of automatic discovery. Source paths are relative to `media-path`; destination paths are relative to the destination album. This can add one `.lrc` file without relinking the rest of the album:
+An optional request body can provide a `files` map instead of automatic discovery. Source paths are relative to `source-path`; destination paths are relative to the destination album. This can add one `.lrc` file without relinking the rest of the album:
 
 ```json
 {
@@ -607,7 +607,7 @@ An optional request body can provide a `files` map instead of automatic discover
 ```
 
 ```bash
-curl -X PUT "http://localhost:8090/media/music/add?media-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets" \
+curl -X PUT "http://localhost:8090/media/music/add?source-path=Metallica%20-%20Master%20of%20Puppets&artist=Metallica&album=Master%20of%20Puppets" \
   --data-binary '{"files":{"01 - Battery.lrc":"01 - Battery.lrc"}}'
 ```
 
@@ -615,7 +615,7 @@ Response:
 
 ```json
 {
-  "media_path": "Metallica - Master of Puppets",
+  "source_path": "Metallica - Master of Puppets",
   "artist": "Metallica",
   "album": "Master of Puppets",
   "linked": [
@@ -629,7 +629,7 @@ Response:
 
 ### `PUT /media/artists/{artist}/organize`
 
-Scans the media directory for folders matching `<artist> - <album>` and hard-links
+Scans the source directory for folders matching `<artist> - <album>` and hard-links
 their contents into the selected **music** Jellyfin library path.
 
 **Query parameters:**
@@ -645,13 +645,13 @@ curl -X PUT "http://localhost:8090/media/artists/Metallica/organize?lib-index=1"
 
 **Single-disc album** (directory contains files):
 ```
-media/Metallica - Master of Puppets/  →  jellyfin/music/Metallica/Master of Puppets/
+source/Metallica - Master of Puppets/  →  jellyfin/music/Metallica/Master of Puppets/
 ```
 
 **Multi-disc album** (directory contains subdirectories):
 The disc number is parsed from the subdirectory name (any integer found in the name).
 ```
-media/Metallica - S&M/
+source/Metallica - S&M/
   CD 1/   →  jellyfin/music/Metallica/S&M/Disc 1/
   CD 2/   →  jellyfin/music/Metallica/S&M/Disc 2/
 ```
@@ -669,7 +669,7 @@ Response:
 
 If a destination file already exists, it is removed and replaced by the new hard link.
 
-All files are linked without extension filtering. To add external lyrics, upload an `.lrc` file with the same basename as its audio file into the staged album using `PUT /media/file`, then rerun this endpoint:
+All files are linked without extension filtering. To add external lyrics, upload an `.lrc` file with the same basename as its audio file into the source album using `PUT /source/file`, then rerun this endpoint:
 
 ```text
 01 - Battery.flac
@@ -681,7 +681,7 @@ All files are linked without extension filtering. To add external lyrics, upload
 ### `PUT /media/artists/{artist}/delist`
 
 Removes the selected artist folder from the music Jellyfin library. Files under the
-media staging directory are not deleted.
+source directory are not deleted.
 
 **Query parameters:**
 
@@ -706,7 +706,7 @@ If the artist folder is already absent, the request succeeds.
 
 ### `PUT /media/tv/add`
 
-Finds video files at the given path (file or directory under the media root), parses
+Finds video files at the given path (file or directory under the source root), parses
 season/episode from filenames, and hard-links them into the selected **TV** Jellyfin library as
 `{title}/Season N/{title} - S01E01.ext`.
 
@@ -714,7 +714,7 @@ season/episode from filenames, and hard-links them into the selected **TV** Jell
 
 | Parameter   | Required | Description                                      |
 |------------|----------|--------------------------------------------------|
-| `media-path` | yes     | Path under media dir (e.g. `Breaking Bad` or `Show/Season 1`) |
+| `source-path` | yes     | Path under source dir (e.g. `Breaking Bad` or `Show/Season 1`) |
 | `title`      | yes     | Jellyfin show title (e.g. `Breaking Bad (2008)`) |
 | `lib-index` | no   | Which `jellyfin_tv` path to use (default `0`). |
 
@@ -729,17 +729,17 @@ The optional request body can provide an explicit JSON `files` map instead of au
 }
 ```
 
-When provided, each source path is relative to `media-path` and each destination path is relative to the TV library folder named by `title`. Paths may not escape those directories. If omitted or empty, video files are discovered automatically and filenames are parsed for season/episode information.
+When provided, each source path is relative to `source-path` and each destination path is relative to the TV library folder named by `title`. Paths may not escape those directories. If omitted or empty, video files are discovered automatically and filenames are parsed for season/episode information.
 
 ```bash
-curl -X PUT "http://localhost:8090/media/tv/add?media-path=Breaking%20Bad&title=Breaking%20Bad%20(2008)"
-curl -X PUT "http://localhost:8090/media/tv/add?media-path=Breaking%20Bad&title=Breaking%20Bad%20(2008)&lib-index=1"
+curl -X PUT "http://localhost:8090/media/tv/add?source-path=Breaking%20Bad&title=Breaking%20Bad%20(2008)"
+curl -X PUT "http://localhost:8090/media/tv/add?source-path=Breaking%20Bad&title=Breaking%20Bad%20(2008)&lib-index=1"
 ```
 
 Response:
 ```json
 {
-  "media_path": "Breaking Bad",
+  "source_path": "Breaking Bad",
   "title": "Breaking Bad (2008)",
   "linked": ["/mnt/hdd0/jellyfin/tv/Breaking Bad (2008)/Season 1/Breaking Bad (2008) - S01E01.mkv", "..."]
 }
@@ -751,7 +751,7 @@ Files that cannot be parsed for season/episode are skipped. Existing destination
 
 ### `PUT /media/movies/add`
 
-Finds video file(s) at the given path (single file or directory under the media root)
+Finds video file(s) at the given path (single file or directory under the source root)
 and hard-links them into the selected **movies** Jellyfin library.
 
 - **Single file:** `{title}/{title}.ext`
@@ -761,7 +761,7 @@ and hard-links them into the selected **movies** Jellyfin library.
 
 | Parameter   | Required | Description                                      |
 |------------|----------|--------------------------------------------------|
-| `media-path` | yes     | Path under media dir (file or directory, e.g. `Inception.2010.mkv` or `Lord of the Rings`) |
+| `source-path` | yes     | Path under source dir (file or directory, e.g. `Inception.2010.mkv` or `Lord of the Rings`) |
 | `title`      | yes     | Jellyfin movie title (e.g. `Inception (2010)`)   |
 | `lib-index` | no   | Which `jellyfin_movies` path to use (default `0`). |
 
@@ -776,7 +776,7 @@ The optional request body can provide an explicit JSON `files` map instead of au
 }
 ```
 
-When provided, each source path is relative to `media-path` and each destination path is relative to the movie library folder named by `title`. Paths may not escape those directories. If omitted or empty, video files and supported audio/subtitle tracks are discovered automatically.
+When provided, each source path is relative to `source-path` and each destination path is relative to the movie library folder named by `title`. Paths may not escape those directories. If omitted or empty, video files and supported audio/subtitle tracks are discovered automatically.
 
 When the map is provided, video discovery is skipped and only the mapped files are linked. This allows a subtitle to be added to an existing movie without including a video in the request:
 
@@ -789,13 +789,13 @@ When the map is provided, video discovery is skipped and only the mapped files a
 ```
 
 ```bash
-curl -X PUT "http://localhost:8090/media/movies/add?media-path=Inception.2010.mkv&title=Inception%20(2010)"
+curl -X PUT "http://localhost:8090/media/movies/add?source-path=Inception.2010.mkv&title=Inception%20(2010)"
 ```
 
 Response:
 ```json
 {
-  "media_path": "Inception.2010.mkv",
+  "source_path": "Inception.2010.mkv",
   "title": "Inception (2010)",
   "linked": ["/mnt/hdd0/jellyfin/movies/Inception (2010)/Inception (2010).mkv"]
 }
@@ -807,7 +807,7 @@ Existing destination files are replaced when linking.
 
 ### `PUT /media/tv/delist`
 
-Removes the TV show folder `{title}` under the selected **TV** Jellyfin library (everything Jellyfin had for that show: hard links, season folders, etc.). Files under the **media** directory are **not** deleted.
+Removes the TV show folder `{title}` under the selected **TV** Jellyfin library (everything Jellyfin had for that show: hard links, season folders, etc.). Files under the **source** directory are **not** deleted.
 
 **Query parameters:**
 
@@ -833,7 +833,7 @@ Response:
 
 ### `PUT /media/movies/delist`
 
-Removes the movie folder `{title}` under the selected **movies** Jellyfin library. Same behavior as TV delist: only the library tree is removed; **media** files stay on disk.
+Removes the movie folder `{title}` under the selected **movies** Jellyfin library. Same behavior as TV delist: only the library tree is removed; **source** files stay on disk.
 
 **Query parameters:**
 
@@ -883,7 +883,7 @@ For `type=wav`:
 ffmpeg -nostdin -v error -i "$path" -map "$stream" -ac 1 -ar 22050 -f wav pipe:1
 ```
 
-These commands are identical for `GET /media/audio`, `GET /media/tv/audio`, and `GET /media/movies/audio`; only the validated root for `$path` differs.
+These commands are identical for `GET /source/audio`, `GET /media/tv/audio`, and `GET /media/movies/audio`; only the validated root for `$path` differs.
 
 ---
 
@@ -907,7 +907,7 @@ docker run -d \
 ```
 
 All paths in `config.toml` should be absolute paths as they appear on the host
-(e.g. `/mnt/hdd0/media`). The service is accessible at `http://raspberry.local:8296`.
+(e.g. `/mnt/hdd0/source`). The service is accessible at `http://raspberry.local:8296`.
 
 > **Note:** Hard links require source and destination to be on the same filesystem.
 > As long as everything under `/mnt/hdd0` is one volume, this works fine inside

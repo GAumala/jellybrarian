@@ -33,15 +33,15 @@ type albumInfo struct {
 }
 
 type MediaManager struct {
-	MediaDir   string
+	SourceDir  string
 	LibraryDir string
 }
 
-// ListMedia returns entries in the media dir sorted by modification time ascending (oldest first).
+// ListSource returns entries in the source dir sorted by modification time ascending (oldest first).
 // If q is non-empty, only entries matching all query keywords are returned and limit is ignored.
 // If q is empty and limit > 0, only the most recent limit entries are returned.
-func (mgr MediaManager) ListMedia(q string, limit int) ([]string, error) {
-	entries, err := os.ReadDir(mgr.MediaDir)
+func (mgr MediaManager) ListSource(q string, limit int) ([]string, error) {
+	entries, err := os.ReadDir(mgr.SourceDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read dir: %w", err)
 	}
@@ -77,25 +77,25 @@ func (mgr MediaManager) ListMedia(q string, limit int) ([]string, error) {
 	return names, nil
 }
 
-// ListMediaFiles returns all file paths under MediaDir/title, recursively.
-func (mgr MediaManager) ListMediaFiles(title string) ([]string, error) {
+// ListSourceFiles returns all file paths under SourceDir/title, recursively.
+func (mgr MediaManager) ListSourceFiles(title string) ([]string, error) {
 	if title == "" {
 		return nil, fmt.Errorf("title must not be empty")
 	}
-	dir := filepath.Join(mgr.MediaDir, title)
-	cleanMedia := filepath.Clean(mgr.MediaDir)
+	dir := filepath.Join(mgr.SourceDir, title)
+	cleanSource := filepath.Clean(mgr.SourceDir)
 	cleanDir := filepath.Clean(dir)
-	if cleanDir == cleanMedia {
-		return nil, fmt.Errorf("title must name a folder inside the media directory")
+	if cleanDir == cleanSource {
+		return nil, fmt.Errorf("title must name a folder inside the source directory")
 	}
-	if filepath.Clean(filepath.Dir(cleanDir)) != cleanMedia {
-		return nil, fmt.Errorf("title must be a direct child folder of the media directory")
+	if filepath.Clean(filepath.Dir(cleanDir)) != cleanSource {
+		return nil, fmt.Errorf("title must be a direct child folder of the source directory")
 	}
 	if _, err := os.Stat(dir); err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("title %q not found in media directory", title)
+			return nil, fmt.Errorf("title %q not found in source directory", title)
 		}
-		return nil, fmt.Errorf("failed to stat media directory %q: %w", dir, err)
+		return nil, fmt.Errorf("failed to stat source directory %q: %w", dir, err)
 	}
 	return listAllFilesUnder(dir)
 }
@@ -255,7 +255,7 @@ func (mgr MediaManager) resolveLibraryAlbumDir(artist, album string) (string, er
 }
 
 // DelistTitle removes the library folder LibraryDir/title (hardlinks and files created under it).
-// Files under MediaDir are not deleted. If the folder is already absent, DelistTitle succeeds (idempotent).
+// Files under SourceDir are not deleted. If the folder is already absent, DelistTitle succeeds (idempotent).
 func (mgr MediaManager) DelistTitle(title string) error {
 	dir, err := mgr.resolveLibraryTitleDir(title)
 	if err != nil {
@@ -278,18 +278,18 @@ func (mgr MediaManager) DelistTitle(title string) error {
 }
 
 // DelistArtist removes the music library folder LibraryDir/artist.
-// Files under MediaDir are not deleted. If the folder is already absent, DelistArtist succeeds.
+// Files under SourceDir are not deleted. If the folder is already absent, DelistArtist succeeds.
 func (mgr MediaManager) DelistArtist(artist string) error {
 	return mgr.DelistTitle(artist)
 }
 
-// OrganizeArtist finds all directories in the media dir matching "<artist> - <album>"
+// OrganizeArtist finds all directories in the source dir matching "<artist> - <album>"
 // and hard-links their contents into LibraryDir/<artist>/<album>/.
 // Multi-disc albums (subdirectories instead of files) are placed under Disc <N>/.
 func (mgr MediaManager) OrganizeArtist(artist string) ([]string, error) {
-	entries, err := os.ReadDir(mgr.MediaDir)
+	entries, err := os.ReadDir(mgr.SourceDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read media dir: %w", err)
+		return nil, fmt.Errorf("failed to read source dir: %w", err)
 	}
 
 	prefix := strings.ToLower(artist) + " - "
@@ -309,7 +309,7 @@ func (mgr MediaManager) OrganizeArtist(artist string) ([]string, error) {
 			continue
 		}
 
-		albumPath := filepath.Join(mgr.MediaDir, e.Name())
+		albumPath := filepath.Join(mgr.SourceDir, e.Name())
 		info := albumInfo{artist, title, albumPath}
 		result, err := mgr.organizeAlbum(info)
 		if err != nil {
@@ -325,11 +325,11 @@ func (mgr MediaManager) OrganizeArtist(artist string) ([]string, error) {
 	return organized, nil
 }
 
-// AddMusicAlbum hard-links files under MediaDir/mediaPath into LibraryDir/artist/album.
-// If files is non-empty, it maps paths relative to mediaPath to paths relative to the album.
+// AddMusicAlbum hard-links files under SourceDir/sourcePath into LibraryDir/artist/album.
+// If files is non-empty, it maps paths relative to sourcePath to paths relative to the album.
 // Otherwise, every file is discovered and its relative layout is preserved.
-func (mgr MediaManager) AddMusicAlbum(mediaPath, artist, album string, files map[string]string) ([]string, error) {
-	srcBase, err := validateRelPath(mgr.MediaDir, mediaPath, "media")
+func (mgr MediaManager) AddMusicAlbum(sourcePath, artist, album string, files map[string]string) ([]string, error) {
+	srcBase, err := validateRelPath(mgr.SourceDir, sourcePath, "source")
 	if err != nil {
 		return nil, err
 	}
@@ -456,11 +456,11 @@ func validateRelPath(base, rel, label string) (string, error) {
 }
 
 // buildLinksFromMap converts a map of relative src->dst paths into absolute paths
-// validated against srcBase (media dir) and dstBase (library title dir).
+// validated against srcBase (source dir) and dstBase (library title dir).
 func buildLinksFromMap(srcBase, dstBase string, files map[string]string) (map[string]string, error) {
 	links := make(map[string]string)
 	for srcRel, dstRel := range files {
-		srcAbs, err := resolveMediaFile(srcBase, srcRel)
+		srcAbs, err := resolveSourceFile(srcBase, srcRel)
 		if err != nil {
 			return nil, fmt.Errorf("invalid source path %q: %w", srcRel, err)
 		}
@@ -473,23 +473,23 @@ func buildLinksFromMap(srcBase, dstBase string, files map[string]string) (map[st
 	return links, nil
 }
 
-func resolveMediaFile(base, rel string) (string, error) {
-	return validateRelPath(base, rel, "media")
+func resolveSourceFile(base, rel string) (string, error) {
+	return validateRelPath(base, rel, "source")
 }
 
 func resolveLibraryFile(base, rel string) (string, error) {
 	return validateRelPath(base, rel, "library")
 }
 
-// AddTVSeason finds all video files at the given media-path (a file or directory under MediaDir),
+// AddTVSeason finds all video files at the given source-path (a file or directory under SourceDir),
 // parses season/episode from each filename, and hardlinks them into LibraryDir
 // as {title}/Season N/{title} - S01E01.ext so Jellyfin can find them.
 // Files that cannot be parsed for episode info are skipped.
 // If files is non-empty, it is used as a map of source->dest paths instead of auto-detecting.
-// Each source path must be relative to MediaDir/mediaPath; each dest path must be relative
+// Each source path must be relative to SourceDir/sourcePath; each dest path must be relative
 // to LibraryDir/title.
-func (mgr MediaManager) AddTVSeason(mediaPath string, title string, files map[string]string) ([]string, error) {
-	srcDir := filepath.Join(mgr.MediaDir, mediaPath)
+func (mgr MediaManager) AddTVSeason(sourcePath string, title string, files map[string]string) ([]string, error) {
+	srcDir := filepath.Join(mgr.SourceDir, sourcePath)
 
 	if len(files) > 0 {
 		dstBase := filepath.Join(mgr.LibraryDir, title)
@@ -526,15 +526,15 @@ func (mgr MediaManager) AddTVSeason(mediaPath string, title string, files map[st
 	return hardlinkFiles(links)
 }
 
-// AddMovie finds video file(s) at the given media-path (a file or directory under MediaDir),
+// AddMovie finds video file(s) at the given source-path (a file or directory under SourceDir),
 // plus audio tracks (.XX.aac, .XX.ac3) and subtitles (.XX.srt) with 2-letter language codes,
 // and hardlinks them into LibraryDir. Videos: {title}/{title}{ext} or -part-N for
 // multiple. Audio/subs: {title}/{title}.{lang}.{ext} (e.g. title.es.aac, title.en.srt).
 // If files is non-empty, it is used as a map of source->dest paths instead of auto-detecting.
-// Each source path must be relative to MediaDir/mediaPath; each dest path must be relative
+// Each source path must be relative to SourceDir/sourcePath; each dest path must be relative
 // to LibraryDir/title.
-func (mgr MediaManager) AddMovie(mediaPath string, title string, files map[string]string) ([]string, error) {
-	srcDir := filepath.Join(mgr.MediaDir, mediaPath)
+func (mgr MediaManager) AddMovie(sourcePath string, title string, files map[string]string) ([]string, error) {
+	srcDir := filepath.Join(mgr.SourceDir, sourcePath)
 
 	if len(files) > 0 {
 		dstBase := filepath.Join(mgr.LibraryDir, title)
@@ -545,10 +545,10 @@ func (mgr MediaManager) AddMovie(mediaPath string, title string, files map[strin
 		return hardlinkFiles(links)
 	}
 
-	srcPath := filepath.Join(mgr.MediaDir, mediaPath)
+	srcPath := filepath.Join(mgr.SourceDir, sourcePath)
 	info, err := os.Stat(srcPath)
 	if err != nil {
-		return nil, fmt.Errorf("media path %q: %w", srcPath, err)
+		return nil, fmt.Errorf("source path %q: %w", srcPath, err)
 	}
 
 	videos, err := FindVideoFiles(srcPath)
