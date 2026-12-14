@@ -87,6 +87,7 @@ Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, d
 | `GET /media/ffprobe` | — (`lib-index` ignored) |
 | `GET /media/audio` | — (`lib-index` ignored) |
 | `GET /media/music/files` | `jellyfin_music` |
+| `GET /media/music/file` | `jellyfin_music` |
 | `GET /media/tv/titles` | `jellyfin_tv` |
 | `GET /media/movies/titles` | `jellyfin_movies` |
 | `GET /media/tv/files` | `jellyfin_tv` |
@@ -555,6 +556,26 @@ Response:
 ```
 
 The artist and album must each be a single folder name; path traversal and nested values are rejected.
+
+---
+
+### `GET /media/music/file`
+
+Fetches one file from the selected **music** Jellyfin library. The `path` value should be an absolute path returned by `GET /media/music/files` and must remain under the selected music library root.
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `path` | yes | Absolute file path under the selected music library. |
+| `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
+
+The response body contains the raw file contents, allowing clients to retrieve `.lrc` lyrics, artwork, or audio files.
+
+```bash
+curl -G "http://localhost:8090/media/music/file" \
+  --data-urlencode "path=/mnt/hdd0/jellyfin/music/Metallica/Master of Puppets/01 - Battery.lrc"
+```
 
 ---
 

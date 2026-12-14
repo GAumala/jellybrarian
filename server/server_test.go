@@ -203,12 +203,17 @@ func TestServeScopedFile(t *testing.T) {
 		root  string
 	}{
 		{name: "media", route: "/media/file", root: cfg.Media},
+		{name: "music", route: "/media/music/file", root: cfg.JellyfinMusic[0]},
 		{name: "movies", route: "/media/movies/file", root: cfg.JellyfinMovies[0]},
 		{name: "tv", route: "/media/tv/file", root: cfg.JellyfinTV[0]},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(tt.root, "inspect.txt")
+			filename := "inspect.txt"
+			if tt.name == "music" {
+				filename = "lyrics.lrc"
+			}
+			path := filepath.Join(tt.root, filename)
 			if err := os.WriteFile(path, []byte("inspect me"), 0644); err != nil {
 				t.Fatalf("failed to write test file: %v", err)
 			}

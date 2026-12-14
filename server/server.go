@@ -123,6 +123,15 @@ func New(cfg *config.Config) http.Handler {
 		json.NewEncoder(w).Encode(files)
 	})
 
+	mux.HandleFunc("GET /media/music/file", func(w http.ResponseWriter, r *http.Request) {
+		mgr, err := createMediaManager(r, cfg, LibraryMusic)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		serveScopedFile(w, r, mgr.LibraryDir)
+	})
+
 	mux.HandleFunc("PUT /media/music/add", func(w http.ResponseWriter, r *http.Request) {
 		mgr, err := createMediaManager(r, cfg, LibraryMusic)
 		if err != nil {
