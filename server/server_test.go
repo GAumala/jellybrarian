@@ -140,6 +140,49 @@ func TestListMusicAlbumFilesEndpoint(t *testing.T) {
 	}
 }
 
+func TestListMusicArtistsEndpoint(t *testing.T) {
+	cfg := testConfig(t)
+	for _, artist := range []string{"Radiohead", "Rosalía", "Metallica"} {
+		if err := os.Mkdir(filepath.Join(cfg.JellyfinMusic[0], artist), 0755); err != nil {
+			t.Fatalf("failed to create artist dir: %v", err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/media/music/artists?q=rosalia", nil)
+	req.Header.Set("X-Jellybrarian-Token", "test-secret")
+	resp := httptest.NewRecorder()
+	New(cfg).ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, resp.Code, resp.Body.String())
+	}
+	if got := resp.Body.String(); !strings.Contains(got, `"Rosalía"`) || strings.Contains(got, "Radiohead") {
+		t.Fatalf("unexpected artist search response: %s", got)
+	}
+}
+
+func TestListMusicAlbumsEndpoint(t *testing.T) {
+	cfg := testConfig(t)
+	artistDir := filepath.Join(cfg.JellyfinMusic[0], "Radiohead")
+	for _, album := range []string{"OK Computer", "Kid A"} {
+		if err := os.MkdirAll(filepath.Join(artistDir, album), 0755); err != nil {
+			t.Fatalf("failed to create album dir: %v", err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/media/music/albums?artist=Radiohead", nil)
+	req.Header.Set("X-Jellybrarian-Token", "test-secret")
+	resp := httptest.NewRecorder()
+	New(cfg).ServeHTTP(resp, req)
+
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, resp.Code, resp.Body.String())
+	}
+	if got := resp.Body.String(); got != "[\"Kid A\",\"OK Computer\"]\n" {
+		t.Fatalf("unexpected albums response: %s", got)
+	}
+}
+
 func TestAddMusicAlbumEndpoint(t *testing.T) {
 	cfg := testConfig(t)
 	sourceDir := filepath.Join(cfg.Source, "Radiohead - Kid A")

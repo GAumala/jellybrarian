@@ -230,6 +230,25 @@ func (mgr MediaManager) ListTitleFiles(title string) ([]string, error) {
 	return listAllFilesUnder(dir)
 }
 
+// ListArtistAlbums returns album directory names directly under LibraryDir/artist.
+func (mgr MediaManager) ListArtistAlbums(artist string) ([]string, error) {
+	artistDir, err := mgr.resolveLibraryTitleDir(artist)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(artistDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("%w: artist %q was not found in the library", ErrInvalidLibraryTitle, artist)
+		}
+		return nil, fmt.Errorf("failed to stat artist directory %q: %w", artistDir, err)
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%w: artist %q is not a directory", ErrInvalidLibraryTitle, artist)
+	}
+	return listJellyfinDirNames(artistDir)
+}
+
 // ListAlbumFiles returns all file paths under LibraryDir/artist/album, recursively.
 func (mgr MediaManager) ListAlbumFiles(artist, album string) ([]string, error) {
 	albumDir, err := mgr.resolveLibraryAlbumDir(artist, album)

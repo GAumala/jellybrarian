@@ -91,6 +91,52 @@ func New(cfg *config.Config) http.Handler {
 		json.NewEncoder(w).Encode(names)
 	})
 
+	mux.HandleFunc("GET /media/music/artists", func(w http.ResponseWriter, r *http.Request) {
+		mgr, err := createMediaManager(r, cfg, LibraryMusic)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		limit, err := queryInt(r, "limit", 0)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		artists, err := mgr.ListLibraryTitles(r.URL.Query().Get("q"), limit)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(artists)
+	})
+
+	mux.HandleFunc("GET /media/music/albums", func(w http.ResponseWriter, r *http.Request) {
+		mgr, err := createMediaManager(r, cfg, LibraryMusic)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		artist := r.URL.Query().Get("artist")
+		if artist == "" {
+			http.Error(w, "artist query parameter is required", http.StatusBadRequest)
+			return
+		}
+		albums, err := mgr.ListArtistAlbums(artist)
+		if err != nil {
+			if errors.Is(err, media.ErrInvalidLibraryTitle) {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(albums)
+	})
+
 	mux.HandleFunc("GET /media/music/files", func(w http.ResponseWriter, r *http.Request) {
 		mgr, err := createMediaManager(r, cfg, LibraryMusic)
 		if err != nil {

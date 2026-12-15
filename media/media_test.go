@@ -957,6 +957,41 @@ func TestListAlbumFiles(t *testing.T) {
 	}
 }
 
+func TestListArtistAlbums(t *testing.T) {
+	env := newTestEnv(t)
+	mgr := env.mgrMusic()
+	artistDir := filepath.Join(env.Music, "Radiohead")
+	for _, album := range []string{"OK Computer", "Kid A"} {
+		if err := os.MkdirAll(filepath.Join(artistDir, album), 0755); err != nil {
+			t.Fatalf("failed to create album directory: %v", err)
+		}
+	}
+	createFile(t, artistDir, "artist.nfo", "metadata")
+
+	albums, err := mgr.ListArtistAlbums("Radiohead")
+	if err != nil {
+		t.Fatalf("ListArtistAlbums: %v", err)
+	}
+	want := []string{"Kid A", "OK Computer"}
+	if len(albums) != len(want) {
+		t.Fatalf("expected %d albums, got %d: %v", len(want), len(albums), albums)
+	}
+	for i := range want {
+		if albums[i] != want[i] {
+			t.Errorf("albums[%d] = %q, want %q", i, albums[i], want[i])
+		}
+	}
+}
+
+func TestListArtistAlbums_InvalidArtist(t *testing.T) {
+	mgr := newTestEnv(t).mgrMusic()
+	for _, artist := range []string{"", "../escape", "Missing"} {
+		if _, err := mgr.ListArtistAlbums(artist); !errors.Is(err, ErrInvalidLibraryTitle) {
+			t.Errorf("ListArtistAlbums(%q) error = %v, want ErrInvalidLibraryTitle", artist, err)
+		}
+	}
+}
+
 func TestListAlbumFiles_InvalidPath(t *testing.T) {
 	mgr := newTestEnv(t).mgrMusic()
 	for _, tc := range []struct {

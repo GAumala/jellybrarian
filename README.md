@@ -86,6 +86,8 @@ Most HTTP endpoints take an optional query parameter **`lib-index`** (integer, d
 | `DELETE /source/file` | — (`lib-index` ignored) |
 | `GET /source/ffprobe` | — (`lib-index` ignored) |
 | `GET /source/audio` | — (`lib-index` ignored) |
+| `GET /media/music/artists` | `jellyfin_music` |
+| `GET /media/music/albums` | `jellyfin_music` |
 | `GET /media/music/files` | `jellyfin_music` |
 | `GET /media/music/file` | `jellyfin_music` |
 | `GET /media/tv/titles` | `jellyfin_tv` |
@@ -525,6 +527,49 @@ curl -G "http://localhost:8090/media/tv/clip" \
 ```
 
 Timestamp values containing colons require the full `HH:MM:SS` form.
+
+---
+
+### `GET /media/music/artists`
+
+Lists artist folder names in the selected **music** Jellyfin library, sorted alphabetically.
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `q` | no | Filter by space-separated keywords, case- and accent-insensitive. All keywords must appear in the artist name. |
+| `limit` | no | If `> 0` and `q` is not set, return only the most recently modified artists. When `q` is set, `limit` is ignored. |
+| `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
+
+```bash
+curl "http://localhost:8090/media/music/artists?q=radio"
+```
+
+```json
+["Radiohead"]
+```
+
+---
+
+### `GET /media/music/albums`
+
+Lists album folder names directly under an artist in the selected **music** Jellyfin library, sorted alphabetically.
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `artist` | yes | Exact artist folder name, as returned by `GET /media/music/artists`. |
+| `lib-index` | no | Which `jellyfin_music` path to use (default `0`). |
+
+```bash
+curl "http://localhost:8090/media/music/albums?artist=Radiohead"
+```
+
+```json
+["Kid A", "OK Computer"]
+```
 
 ---
 
